@@ -10,14 +10,14 @@ export const STAT_INFO: Record<StatKey, { name: string; short: string; descripti
   mana: { name: 'Mana', short: 'MP', description: 'Maximum mana. (No skill costs mana yet.)' },
   pAtk: { name: 'Physical Attack', short: 'P.Atk', description: 'Power of physical skills. A skill deals a % of this as damage.' },
   mAtk: { name: 'Magic Attack', short: 'M.Atk', description: 'Power of magic skills and healing.' },
-  defense: { name: 'Defense', short: 'Def', description: 'Reduces damage taken: each point of Defense is +1% effective health.' },
+  defense: { name: 'Armor', short: 'Armor', description: 'Reduces damage taken: each point of Armor is +1% effective health.' },
   resist: { name: 'Resist', short: 'Res', description: 'Shrugs off debuffs: each point of Resist is +1% effective resistance to debuffs.' },
   movement: { name: 'Movement', short: 'Move', description: 'Movement points per turn: grass costs 4 a tile, undergrowth 6, shallow water and mud 8; diagonal steps cost 1.414x.' },
   vision: { name: 'Vision', short: 'Vis', description: 'How far the unit can see, in tiles. Enemies outside your units\' vision (or behind rocks) are hidden in fog of war.' },
-  pPen: { name: 'Physical Penetration', short: 'P.Pen', description: 'Flat Defense ignored by your Physical damage (after the percent part).' },
-  pPenPct: { name: 'Physical Penetration %', short: 'P.Pen%', description: 'Percent of Defense ignored by your Physical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
-  mPen: { name: 'Magic Penetration', short: 'M.Pen', description: 'Flat Defense ignored by your Magical damage (after the percent part).' },
-  mPenPct: { name: 'Magic Penetration %', short: 'M.Pen%', description: 'Percent of Defense ignored by your Magical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
+  pPen: { name: 'Physical Penetration', short: 'P.Pen', description: 'Flat Armor ignored by your Physical damage (after the percent part).' },
+  pPenPct: { name: 'Physical Penetration %', short: 'P.Pen%', description: 'Percent of Armor ignored by your Physical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
+  mPen: { name: 'Magic Penetration', short: 'M.Pen', description: 'Flat Armor ignored by your Magical damage (after the percent part).' },
+  mPenPct: { name: 'Magic Penetration %', short: 'M.Pen%', description: 'Percent of Armor ignored by your Magical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
 };
 
 /** Penetration stats: shown together as one line per damage type ("P.Pen: 50% | 10"), not in the usual stat lists. */
@@ -243,7 +243,7 @@ export interface StatusDef {
   statPct?: Partial<Stats>;
   /**
    * A flat stat bonus worked out from the caster's stats when applied (Protection:
-   * Defense + 25% of the caster's M.Atk). Kept on the unit's status as its `amount`.
+   * Armor + 25% of the caster's M.Atk). Kept on the unit's status as its `amount`.
    */
   casterScaled?: { stat: StatKey; pAtk?: number; mAtk?: number };
   /** Enemies can't target the unit directly or trigger overwatch on it (area attacks still hit). Ends when it attacks. */
@@ -267,16 +267,16 @@ export interface StatusDef {
   frozen?: boolean;
   /** Loses one stack each time it ticks and ends at 0 stacks (Burn, Chilled), instead of lasting a number of turns. Stacks are turns, not strength. */
   decay?: boolean;
-  /** Its damage (damagePctMaxHpPerStack, instantDamagePctMaxHp) is reduced by Defense and absorbed by shields, like a hit. */
+  /** Its damage (damagePctMaxHpPerStack, instantDamagePctMaxHp) is reduced by Armor and absorbed by shields, like a hit. */
   mitigated?: boolean;
-  /** Instant: applying it deals this share of the unit's max Health at once (ignores Defense and shields); it isn't kept. */
+  /** Instant: applying it deals this share of the unit's max Health at once (ignores Armor and shields); it isn't kept. */
   instantDamagePctMaxHp?: number;
   /** Toggled on and off by a skill (see SkillDef.toggleStatus); lasts until switched off. */
   toggle?: boolean;
   /** Mana the unit pays at the start of each of its turns to keep it; it switches off when it can't. */
   manaPerTurn?: number;
   /**
-   * Toggles: a share of max HP (ignoring Defense and shields) paid when switched on and at the start of each turn
+   * Toggles: a share of max HP (ignoring Armor and shields) paid when switched on and at the start of each turn
    * (Soul Ignition). It can't be switched on, and switches off, when the unit has no more HP than that.
    */
   hpPctPerTurn?: number;
@@ -311,6 +311,14 @@ export interface StatusDef {
   freeAttackFalloff?: number;
   /** The unit's next weapon attack deals this much more, and uses the status up (Wound Up: 0.3). */
   nextWeaponAttackPct?: number;
+  /** The unit's next attack, spells included, ignores this % more of the target's Armor, and uses the status up (Focused: 50, Aiming: 25). */
+  nextAttackPen?: number;
+  /** The unit's next shot with its weapon reaches this many tiles further (Aiming: 1). */
+  nextShotRange?: number;
+  /** Does nothing on the turn it's gained: it waits for its last turn (In the Zone). */
+  nextTurn?: boolean;
+  /** With that weapon, the unit's basic attacks can dash this many tiles to their target (In the Zone: dagger, 1). */
+  basicDash?: { weapon: string; tiles: number };
   /** The first attack from the unit's opponent changes by `damage` (-0.5 = half), and it hits back at `counter` of its basic attack; that uses the status up (Parrying). */
   parry?: { damage: number; counter: number };
   /** From onKillStatus: only given for a kill on the unit's own turn (Serial's extra basic attack). */
@@ -325,7 +333,7 @@ export interface StatusDef {
 
 /**
  * Damage types. A hit is split by what it scales with: P.Atk, Def and missing Health deal
- * Physical damage, M.Atk deals Magical damage. Both are reduced by Defense for now; the split is
+ * Physical damage, M.Atk deals Magical damage. Both are reduced by Armor for now; the split is
  * where type-specific rules (magic resistance, physical / magic penetration) will hook in.
  */
 export const DAMAGE_TYPES = ['physical', 'magical'] as const;
@@ -335,14 +343,16 @@ export type DamageType = (typeof DAMAGE_TYPES)[number];
 export interface DamagePart {
   pAtk?: number;
   mAtk?: number;
-  /** Scales with the attacker's Defense (e.g. a shield bash). */
+  /** Scales with the attacker's Armor (e.g. a shield bash). */
   def?: number;
   /** Fraction of the target's missing health. */
   missingHp?: number;
   /** Flat Magical damage (Explosion!: worked out from the mana it spent). */
   flatMagical?: number;
-  /** The hit isn't reduced by the target's Defense (Smite). */
+  /** The hit isn't reduced by the target's Armor (Smite). */
   ignoreDefense?: boolean;
+  /** This % more of the target's Armor is ignored, whatever the damage type (set by Focus and Aim: see Battle.nextPen). */
+  pen?: number;
 }
 
 /**
@@ -377,7 +387,7 @@ export interface ZoneDef {
   turns: number;
   /** Damage per hit (none: the zone only applies statuses, e.g. Rain, Burning Ground). */
   hit?: DamagePart;
-  applyStatus: { status: string; turns: number; stacks?: number }[];
+  applyStatus: { status: string; turns: number; stacks?: number; strength?: number }[];
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
   shiftStatus?: { status: string; stacks: number }[];
   endTurnHits: number;
@@ -430,6 +440,8 @@ export interface ConeDef {
   attack?: boolean;
   /** It also covers the 8 tiles around the user, whichever way it points (Overwatch). */
   around?: boolean;
+  /** A watch: this much more damage for each tile the target has moved on its way in (Set Spear: 0.2). */
+  perTile?: number;
 }
 
 export interface SkillDef {
@@ -465,7 +477,7 @@ export interface SkillDef {
   /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
   shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
   /** `ifStatus`: only on a target that already had this one as the skill landed (Concuss). */
-  applyStatus?: { status: string; turns: number; stacks?: number; ifStatus?: string }[];
+  applyStatus?: { status: string; turns: number; stacks?: number; ifStatus?: string; strength?: number }[];
   knockback?: number;
   cleanse?: boolean;
   /** For target 'self': affect units within this distance of the caster. For 'emptyTile' (Heroic Leap): of the tile it lands on. */
@@ -494,8 +506,6 @@ export interface SkillDef {
   inheritBonus?: Record<string, number>;
   /** Skills sharing a choice name exclude each other: only one of them can be learned. (Weapon trees list their own: WeaponTreeDef.choices.) */
   choice?: string;
-  /** Weapon-tree skills: the off hand it takes to learn and use it (Shield Slam: shield). */
-  needsOffhand?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
   /** For `basicAttack` skills: damage multiplier for each swing in order (Double Strike: [1, 0.5]). Missing = 1. */
@@ -515,7 +525,7 @@ export interface SkillDef {
   engageWithin?: number;
   /** Statuses put on the user before the skill resolves (never resisted). */
   selfStatus?: { status: string; turns: number; stacks?: number }[];
-  /** Damage the user takes (after its own Defense) when the target survives the hits. */
+  /** Damage the user takes (after its own Armor) when the target survives the hits. */
   recoilIfSurvives?: DamagePart;
   /** A basic attack with switchable modes (the Bow): skill ids, the first is the default. */
   modes?: string[];
@@ -564,9 +574,11 @@ export interface SkillDef {
   stabilize?: boolean;
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
-  /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
-  /** Statuses the unit puts on others are this many times as strong (Deep Dents: corrode 1.6). */
-  deepens?: Record<string, number>;
+  /** Passives: +this share of Armor per share of missing HP (Iron Will: 1 = +1% per 1%). */
+  /** Passives: every attack of the unit's puts the status of `skill` on the enemy it hits, as strong as at the unit's rank of it, for `turns` (Deep Dents: Sunder's). */
+  attackStatus?: { skill: string; turns: number };
+  /** Passives: the damage the unit does to its own side changes by this share (Gentle Hand: -0.5). */
+  allyDamage?: number;
   /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
   roomToSwing?: boolean;
   /** More damage to the enemy the unit is engaged with, by this share, while no other enemy is next to it (Single Combat: 0.15). */
@@ -579,9 +591,8 @@ export interface SkillDef {
   shotsKeepMove?: boolean;
   /** While it hasn't moved this turn, the unit's shots reach this many tiles further, and cover doesn't weaken them (Steady: 1). */
   steadyRange?: number;
-  opponentDamage?: number; // damage taken from the enemy the unit is engaged with changes by this share (Guard: -0.15)
-  shieldWall?: { defense: number; max: number }; // + this share of Defense per ally next to it that has this too, up to max (Guard)
-  defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
+  block?: number; // this share less damage from the enemy it's engaged with or, while it isn't engaged, from attacks made 2 or more tiles away (Block: 0.25)
+  defensePerMissingHp?: number; // + this share of base Armor (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
   /** Damage multiplier against units with a unit tag (Smite: x1.5 against Evil). */
@@ -613,6 +624,20 @@ export interface SkillDef {
   extraTargets?: { count: number; range?: number; hits?: DamagePart[] };
   /** Line skills: hits every unit on the line instead of the first (Keening). */
   pierceLine?: boolean;
+  /** Line skills: the line is always this many tiles long, past the tile aimed at if that's nearer (Impale: 2). */
+  lineLength?: number;
+  /** 'weapon' skills that reach as far as the weapon: at most this far (Snap Shot: 3). */
+  maxRange?: number;
+  /** Charges: the most tiles it can run, when that isn't its range (Lunge: 2). */
+  dash?: number;
+  /** Charges: each hit gains this share of P.Atk for each tile run (Lunge: 0.3). */
+  dashDamage?: number;
+  /** It's a basic attack too, for what makes those free (Hand Bow Shot with In the Zone, Serial). */
+  countsAsBasic?: boolean;
+  /** It throws the user's off hand: none of that one's skills can be used for the rest of the battle (Dagger Throw). */
+  throwsOffhand?: boolean;
+  /** Gives the user back this share of its max mana (Meditate: 0.2). */
+  restoreMana?: number;
   /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */
   summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string; ground?: number };
   /** Can't be used while the user has one of these statuses (Regenerate: Burn). */

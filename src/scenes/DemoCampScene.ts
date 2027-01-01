@@ -145,7 +145,7 @@ export class DemoCampScene extends Phaser.Scene {
     const lines = [
       `HP ${stats.health}   MP ${stats.mana}`,
       `P.Atk ${stats.pAtk}   M.Atk ${stats.mAtk}`,
-      `Def ${statText('defense', stats.defense)}   Move ${stats.movement}`,
+      `Armor ${statText('defense', stats.defense)}   Move ${stats.movement}`,
       `Res ${statText('resist', stats.resist)}`,
     ];
     text(this, x + 14, y + 108, lines.join('\n'), { fontSize: '13px', lineSpacing: 3 });

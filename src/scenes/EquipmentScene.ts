@@ -144,7 +144,7 @@ export class EquipmentScene extends Phaser.Scene {
     text(this, X + 110, 166, [
       `HP ${st.health}   MP ${st.mana}`,
       `P.Atk ${st.pAtk}   M.Atk ${st.mAtk}`,
-      `Def ${statText('defense', st.defense)}   Move ${st.movement}`,
+      `Armor ${statText('defense', st.defense)}   Move ${st.movement}`,
       ...(pen ? [pen] : []),
     ].join('\n'), { fontSize: '13px', lineSpacing: 3 });
     GEAR_KINDS.forEach((kind, i) => this.slot(c, kind, X + 12, 250 + i * (SLOT_H + 5)));

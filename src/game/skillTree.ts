@@ -1,4 +1,4 @@
-import { OFFHANDS, SKILLS, WEAPONS, WEAPON_SKILLS } from '../data/content';
+import { SKILLS, WEAPONS, WEAPON_SKILLS } from '../data/content';
 import type { Character } from '../data/types';
 import { choiceTaken, dependentsAbove, fitsWeapon, freePoints, learnedUpgrade, rankOf, setRank, unmetNeeds } from './character';
 
@@ -16,7 +16,6 @@ export function learnBlock(c: Character, id: string): string | null {
   if (rank >= s.maxRank) return s.maxRank > 1 ? `${s.name} is at its max rank.` : `${s.name} is already learned.`;
   if (!fitsWeapon(c, id)) return `${s.name} needs a ${WEAPON_SKILLS[id].map((w) => WEAPONS[w].name).join(' or ')}.`;
   if (s.level > c.level) return `${s.name} unlocks at level ${s.level}.`;
-  if (offhandMissing(c, id)) return `${s.name} needs a ${OFFHANDS[s.needsOffhand!].name} in the other hand.`;
   if (!rank) {
     const rival = choiceTaken(c, id);
     if (rival) return `${s.name} is a choice with ${SKILLS[rival].name}: unlearn ${SKILLS[rival].name} first.`;
@@ -26,9 +25,6 @@ export function learnBlock(c: Character, id: string): string | null {
   if (freePoints(c) <= 0) return 'No skill points left. Unlearn a skill or a Body point first.';
   return null;
 }
-
-/** Is the off hand `id` takes (Shield Slam: a shield) missing? */
-export const offhandMissing = (c: Character, id: string): boolean => !!SKILLS[id].needsOffhand && c.offhand?.type !== SKILLS[id].needsOffhand;
 
 /** Learn `id`, or its next rank. Returns false (and changes nothing) if learnBlock says no. */
 export function learnSkill(c: Character, id: string): boolean {
@@ -80,6 +76,6 @@ export function nodeState(c: Character, id: string): NodeState {
   if (rank) return learnedUpgrade(c, id) ? 'replaced' : rank >= s.maxRank ? 'maxed' : 'learned';
   if (s.level > c.level) return 'levelLocked';
   if (choiceTaken(c, id)) return 'notChosen';
-  if (Object.keys(unmetNeeds(c, id)).length || offhandMissing(c, id)) return 'skillLocked';
+  if (Object.keys(unmetNeeds(c, id)).length) return 'skillLocked';
   return 'ready';
 }

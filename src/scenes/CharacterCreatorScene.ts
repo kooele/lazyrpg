@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  BASIC_SKILLS, NAME_MAX_LENGTH, OFFHANDS, OFFHAND_TYPES, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TREES, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  BASIC_SKILLS, NAME_MAX_LENGTH, OFFHAND_TYPES, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TREES, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
@@ -10,7 +10,7 @@ import {
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
 import { bodyBonus, bodyGain, bodyStats, choiceWith, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds, wear } from '../game/character';
-import { learnBlock, learnSkill, needText, offhandMissing, unlearnBlock, unlearnSkill } from '../game/skillTree';
+import { learnBlock, learnSkill, needText, unlearnBlock, unlearnSkill } from '../game/skillTree';
 import { diamond, drawSkillBoard, type BoardBox, type BoardTree } from '../ui/skillBoard';
 import { newCampaign } from '../game/city';
 import { DEFAULT_CAMPAIGN } from '../game/campaign';
@@ -661,8 +661,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     }
     // Requirements: its level and the skills it needs, each marked met or not.
     const needs = Object.entries(prerequisites(SKILLS, s)).map(([o, r]) => `${needText(o, r)}${r <= 1 ? ', Any Rank' : ''}`);
-    if (s.needsOffhand) needs.push(`a ${OFFHANDS[s.needsOffhand].name}`);
-    const met = s.level <= d.level && !Object.keys(unmetNeeds(d, id)).length && !offhandMissing(d, id);
+    const met = s.level <= d.level && !Object.keys(unmetNeeds(d, id)).length;
     lines.push('', `Needs Lv ${s.level}${needs.length ? ` and ${needs.join(' and ')}` : ''} (${met ? 'Met' : 'Not Met'})`);
     const why = rank < s.maxRank ? learnBlock(d, id) : null;
     if (why && met) lines.push(why);

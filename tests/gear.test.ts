@@ -7,7 +7,7 @@ import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
 import { runAiTurn } from '../src/game/ai';
 import type { Character } from '../src/data/types';
-import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate } from '../src/game/battle';
+import { Battle, isProjectile, makeEnemy, makeUnit, penLine, penetrate, type Unit } from '../src/game/battle';
 import { allSkills, createCharacter, deriveStats, displaced, makeRng, sanitizeLoadout, skillBarLayout, wear } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
 import { armorName, figureKit, gear, gearName, gearPrice, gearShare, offhandBlock, offhandOf, resaleValue, gearOdds, averageGearTier, humanGearQuality, rollGearQuality, weaponName } from '../src/game/gear';
@@ -35,9 +35,9 @@ function kit(weapon: string, armor = 'leather', quality = 'crude'): Character {
 describe('equipment data (Equipment Stats sheet)', () => {
   it('has every weapon with its range, base stats, modifiers and skills', () => {
     const row = (id: string) => ({ range: WEAPONS[id].range, base: WEAPONS[id].base, modifiers: WEAPONS[id].modifiers, skills: WEAPONS[id].skills });
-    expect(row('staff')).toEqual({ range: 2, base: { pAtk: 10, mAtk: 20 }, modifiers: { pAtk: 0.8, mAtk: 1.2 }, skills: ['basic_attack', 'magic_bolt'] });
+    expect(row('staff')).toEqual({ range: 2, base: { pAtk: 10, mAtk: 20 }, modifiers: { pAtk: 0.8, mAtk: 1.2 }, skills: ['basic_attack'] });
     expect(row('greatsword')).toEqual({ range: 1.5, base: { pAtk: 20, mAtk: 10 }, modifiers: { pAtk: 1.2, mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing'] });
-    expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack', 'circle_swing_spear'] });
+    expect(row('spear')).toEqual({ range: 2, base: { pAtk: 20, mAtk: 10 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
     expect(row('sword')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
     expect(row('mace')).toEqual({ range: 1.5, base: { pAtk: 12, mAtk: 6 }, modifiers: { pAtk: 0.8, mAtk: 0.75, pPenPct: 50 }, skills: ['basic_attack'] });
     expect(row('dagger')).toEqual({ range: 1.5, base: { pAtk: 9, mAtk: 6, pPen: 3 }, modifiers: { mAtk: 0.75 }, skills: ['basic_attack'] });
@@ -49,8 +49,8 @@ describe('equipment data (Equipment Stats sheet)', () => {
     expect(Object.values(WEAPONS).filter((w) => !w.builtIn && w.hands === 1).map((w) => w.id)).toEqual(['sword', 'mace', 'dagger']);
     const row = (id: string) => ({ base: OFFHANDS[id].base, modifiers: OFFHANDS[id].modifiers, skills: OFFHANDS[id].skills });
     expect(Object.keys(OFFHANDS)).toEqual(['shield', 'dagger', 'hand_bow']);
-    expect(row('shield')).toEqual({ base: { defense: 12 }, modifiers: {}, skills: ['guard'] });
-    expect(row('dagger')).toEqual({ base: { pAtk: 6, mAtk: 4, pPen: 2 }, modifiers: {}, skills: ['quick_attack'] });
+    expect(row('shield')).toEqual({ base: { defense: 12 }, modifiers: {}, skills: ['block', 'shield_slam'] });
+    expect(row('dagger')).toEqual({ base: { pAtk: 6, mAtk: 4, pPen: 2 }, modifiers: {}, skills: ['quick_attack', 'dagger_throw'] });
     expect(row('hand_bow')).toEqual({ base: { pAtk: 8, mAtk: 4 }, modifiers: {}, skills: ['hand_bow_shot', 'reload'] });
   });
 
@@ -131,7 +131,7 @@ describe('stats from gear', () => {
     expect(offhandBlock(c)).toBeNull();
     wear(c, 'offhand', gear('shield'));
     expect(offhandOf(c)?.id).toBe('shield');
-    expect(allSkills(c)).toContain('guard');
+    expect(allSkills(c)).toContain('block');
     expect(figureKit(c).art).toBe('mace+shield');
     // Anything that checks a loadout drops an off hand there's no hand for.
     c.weapon = gear('bow');
@@ -253,8 +253,8 @@ describe('bows', () => {
 });
 
 describe('weapon skills', () => {
-  it('Shield Slam: 60% P.Atk + 120% Def, 2 AP, 30 mana, 2-turn cooldown', () => {
-    const u = makeUnit({ ...kit('sword+shield'), skillIds: ['shield_slam'] }, 'player', { x: 3, y: 3 });
+  it('Shield Slam (every shield has it): 60% P.Atk + 120% Armor, 2 AP, 30 mana, 2-turn cooldown', () => {
+    const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const want = battle.hitDamage(u, e, { pAtk: 0.6, def: 1.2 });
@@ -269,23 +269,39 @@ describe('weapon skills', () => {
     expect(e.engagedWith).toBe(u.uid);
   });
 
-  it('Quick Attack (an off-hand dagger): 60% of the Basic Attack for 1 AP, leaving 2 for another attack', () => {
+  it('Quick Attack (an off-hand dagger): 50% of the Basic Attack for 1 AP and no mana, leaving 2 for another attack', () => {
     const u = makeUnit(kit('sword+dagger'), 'player', { x: 3, y: 3 });
     const e = makeUnit(kit('spear', ''), 'enemy', { x: 4, y: 3 });
     const battle = new Battle(openMap(), [u, e], makeRng(1));
     const full = battle.previewHits(u, SKILLS.basic_attack, e)[0];
     const quick = battle.previewHits(u, SKILLS.quick_attack, e)[0];
-    expect(quick).toBe(battle.hitDamage(u, e, { pAtk: 0.6 }));
+    expect(quick).toBe(battle.hitDamage(u, e, { pAtk: 0.5 }));
     expect(quick).toBeLessThan(full);
     battle.perform(u, 'quick_attack', { x: 4, y: 3 });
     expect(u).toMatchObject({ ap: 2, acted: false });
-    expect(u.mp).toBe(u.stats.mana - 15);
+    expect([u.mp, u.cooldowns.quick_attack]).toEqual([u.stats.mana, 3]);
     battle.perform(u, 'basic_attack', { x: 4, y: 3 });
     expect(u.ap).toBe(0);
   });
 
-  it('Circle Swing belongs to the 2-handed weapons: weapon range for the greatsword, range - 0.5 at 125% for the spear', () => {
-    const u = makeUnit(kit('spear'), 'player', { x: 4, y: 3 });
+  it('Dagger Throw: 100% at up to 4 tiles for 1 AP, once; then the off hand has no skills left that battle', () => {
+    const u = makeUnit(kit('sword+dagger'), 'player', { x: 1, y: 3 });
+    const e = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 3 });
+    const battle = new Battle(openMap(), [u, e], makeRng(1));
+    const before = battle.stat(u, 'pAtk');
+    const want = battle.hitDamage(u, e, { pAtk: 1 }, 'shot');
+    const hp = e.hp;
+    battle.perform(u, 'dagger_throw', e);
+    expect([hp - e.hp, u.ap, u.mp, battle.stat(u, 'pAtk')]).toEqual([want, 2, u.stats.mana, before]);
+    for (let i = 0; i < 4; i++) battle.endPhase();
+    expect(['dagger_throw', 'quick_attack', 'basic_attack'].map((id) => battle.isUsable(u, id))).toEqual([false, false, true]);
+    expect(() => battle.perform(u, 'quick_attack', e)).toThrow();
+    // The next battle, it's back in hand.
+    expect(new Battle(openMap(), [makeUnit(u.character, 'player', { x: 1, y: 3 })], makeRng(1)).isUsable(makeUnit(u.character, 'player', { x: 1, y: 3 }), 'dagger_throw')).toBe(true);
+  });
+
+  it('Circle Swing: weapon range for the greatsword, range - 0.5 at 125% for the spear, which learns it', () => {
+    const u = makeUnit({ ...kit('spear'), skillIds: ['circle_swing_spear'] }, 'player', { x: 4, y: 3 });
     const near = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 4 });
     const far = makeUnit(kit('spear', ''), 'enemy', { x: 6, y: 3 });
     const battle = new Battle(openMap(), [u, near, far], makeRng(1));
@@ -300,7 +316,7 @@ describe('weapon skills', () => {
     expect(new Battle(openMap(), [gs], makeRng(1)).skillFor(gs, SKILLS.circle_swing).aoeRadius).toBe(WEAPONS.greatsword.range);
   });
 
-  it('Hand Bow: starts loaded, shoots 4 tiles for 70% and 1 AP, then needs a Reload (1 AP)', () => {
+  it('Hand Bow: starts loaded, shoots 4 tiles for 100% and 2 AP, then needs a Reload (1 AP, 20 mana)', () => {
     const map = openMap();
     map.tiles[5][1] = 'rock'; // blocks the shot at (1,6)
     const u = makeUnit(kit('sword+hand_bow'), 'player', { x: 1, y: 3 });
@@ -312,22 +328,37 @@ describe('weapon skills', () => {
     expect(battle.canAim(u, shot, hidden)).toBe(false); // needs line of sight
     expect(battle.canAim(u, SKILLS.basic_attack, e)).toBe(false); // the sword stays a sword
     expect(battle.isUsable(u, 'reload')).toBe(false); // nothing to load yet
-    const want = battle.hitDamage(u, e, { pAtk: 0.7 }, 'shot');
+    const want = battle.hitDamage(u, e, { pAtk: 1 }, 'shot');
     const hp = e.hp;
     battle.perform(u, 'hand_bow_shot', e);
     expect(hp - e.hp).toBe(want);
     expect(e.engagedWith).toBeFalsy();
-    expect(u.ap).toBe(2);
+    expect([u.ap, u.mp]).toEqual([1, u.stats.mana]);
     expect([battle.isUsable(u, 'hand_bow_shot'), battle.isUsable(u, 'reload')]).toEqual([false, true]);
     expect(() => battle.perform(u, 'hand_bow_shot', e)).toThrow();
     battle.perform(u, 'reload', u);
     expect([battle.isUsable(u, 'hand_bow_shot'), battle.isUsable(u, 'reload')]).toEqual([true, false]);
-    battle.perform(u, 'hand_bow_shot', e);
-    expect(u.ap).toBe(0);
+    expect([u.ap, u.mp]).toEqual([0, u.stats.mana - 20]);
+    battle.endPhase();
+    battle.endPhase();
+    battle.perform(u, 'hand_bow_shot', e); // no cooldown
+    expect(u.ap).toBe(1);
     // It stays empty from turn to turn until it's reloaded.
     battle.endPhase();
     battle.endPhase();
     expect(battle.isUsable(u, 'hand_bow_shot')).toBe(false);
+  });
+
+  it('a Hand Bow Shot counts as a basic attack: In the Zone makes it free', () => {
+    const u = makeUnit({ ...kit('dagger+hand_bow'), skillIds: ['in_the_zone'], level: 12 }, 'player', { x: 1, y: 3 });
+    const e = makeUnit(kit('spear', ''), 'enemy', { x: 5, y: 3 });
+    const battle = new Battle(openMap(), [u, e], makeRng(1));
+    battle.perform(u, 'in_the_zone', u);
+    battle.endPhase();
+    battle.endPhase();
+    expect(battle.apCost(u, SKILLS.hand_bow_shot)).toBe(0);
+    battle.perform(u, 'hand_bow_shot', e);
+    expect([u.ap, u.statuses.find((s) => s.id === 'in_the_zone')?.stacks, battle.isUsable(u, 'hand_bow_shot')]).toEqual([3, 1, false]); // it still takes a Reload
   });
 
   it("engaged, a Hand Bow can be reloaded but not fired, and free hits are struck with the weapon", () => {
@@ -346,38 +377,36 @@ describe('weapon skills', () => {
     expect(battle.isUsable(u, 'reload')).toBe(false); // still loaded
   });
 
-  it('Guard: 15% less damage from the one you are engaged with, from nobody else', () => {
+  it('Block: 25% less from the one you are engaged with or, while free, from 2 or more tiles away', () => {
     const u = makeUnit(kit('sword+shield'), 'player', { x: 3, y: 3 });
     const foe = makeUnit(kit('spear'), 'enemy', { x: 4, y: 3 });
     const other = makeUnit(kit('spear'), 'enemy', { x: 3, y: 4 });
-    const battle = new Battle(openMap(), [u, foe, other], makeRng(1));
-    const full = battle.hitDamage(foe, u, { pAtk: 1 });
+    const archer = makeUnit(kit('bow'), 'enemy', { x: 6, y: 3 });
+    const battle = new Battle(openMap(), [u, foe, other, archer], makeRng(1));
+    const raw = (e: Unit) => battle.stat(e, 'pAtk') * (100 / (100 + battle.stat(u, 'defense')));
+    const from = (e: Unit, how?: 'shot') => battle.hitDamage(e, u, { pAtk: 1 }, how);
+    // Free: arrows, not whoever steps up to it.
+    expect([from(foe), from(other), from(archer, 'shot')]).toEqual([Math.round(raw(foe)), Math.round(raw(other)), Math.round(raw(archer) * 0.75)]);
     u.engagedWith = foe.uid;
     foe.engagedWith = u.uid;
-    const raw = 120 * (100 / (100 + battle.stat(u, 'defense')));
-    expect(full).toBe(Math.round(raw));
-    expect(battle.hitDamage(foe, u, { pAtk: 1 })).toBe(Math.round(raw * 0.85));
-    expect(battle.hitDamage(other, u, { pAtk: 1 })).toBe(full);
-  });
-
-  it('shield wall: +10% Defense for each ally with a shield beside you, up to +30%', () => {
-    const at = [[3, 3], [4, 3], [3, 4], [4, 4], [2, 3]];
-    const wall = (kits: string[]) => {
-      const units = kits.map((k, i) => makeUnit(kit(k), 'player', { x: at[i][0], y: at[i][1] }));
-      const battle = new Battle(openMap(), units, makeRng(1));
-      return battle.stat(units[0], 'defense') / units[0].stats.defense;
-    };
-    expect(wall(['sword+shield'])).toBe(1);
-    expect(wall(['sword+shield', 'mace+shield'])).toBeCloseTo(1.1, 1);
-    expect(wall(['sword+shield', 'spear', 'greatsword'])).toBe(1);
-    expect(wall(['spear', 'sword+shield', 'sword+shield'])).toBe(1); // no shield of your own
-    expect(wall(Array(5).fill('sword+shield'))).toBeCloseTo(1.3, 1); // four beside it
-    const apart = [makeUnit(kit('sword+shield'), 'player', { x: 1, y: 1 }), makeUnit(kit('sword+shield'), 'player', { x: 3, y: 1 })];
-    expect(new Battle(openMap(), apart, makeRng(1)).stat(apart[0], 'defense')).toBe(apart[0].stats.defense);
+    // Engaged: that one, and nobody else.
+    expect([from(foe), from(other), from(archer, 'shot')]).toEqual([Math.round(raw(foe) * 0.75), Math.round(raw(other)), Math.round(raw(archer))]);
+    // It's what the shield gives, without learning anything; Shield Slam comes with it too.
+    expect(allSkills(u.character)).toEqual(expect.arrayContaining(['block', 'shield_slam']));
+    expect(allSkills(kit('sword'))).not.toContain('shield_slam');
+    // Spells from afar are held off like arrows, and the free hit of a fight it leaves isn't.
+    const mage = makeUnit({ ...kit('staff'), skillIds: ['magic_bolt'] }, 'enemy', { x: 7, y: 5 });
+    battle.units.push(mage);
+    u.engagedWith = null;
+    foe.engagedWith = null;
+    const spell = battle.previewHits(mage, SKILLS.magic_bolt, u)[0];
+    mage.x = 2;
+    mage.y = 4;
+    expect(spell).toBeCloseTo(battle.previewHits(mage, SKILLS.magic_bolt, u)[0] * 0.75, -0.5);
   });
 
   it('Corsairs and some Cutthroats carry a Hand Bow: they shoot what they cannot reach, then reload', () => {
-    expect(ENEMIES.corsair.loadouts[0]).toMatchObject({ offhand: 'hand_bow', skills: ['hand_bow_shot', 'reload'] });
+    expect(ENEMIES.corsair.loadouts[0]).toMatchObject({ offhand: 'hand_bow', skills: ['outlaw_hand_bow_shot', 'outlaw_reload'] });
     expect(ENEMIES.bandit.loadouts.some((l) => l.offhand === 'hand_bow')).toBe(true);
     const map = openMap(12, 7);
     for (let y = 0; y < 7; y++) map.tiles[y][6] = 'water'; // the foe is across a river: shoot it or nothing
@@ -393,10 +422,10 @@ describe('weapon skills', () => {
     expect(first).toBe(2 * battle.hitDamage(c, foe, { pAtk: 0.7 }, 'shot'));
   });
 
-  it('every two-handed weapon has its skill; one-handed ones leave it to the off hand', () => {
+  it('the Greatsword and the Bow come with a skill; the rest learn theirs, or have those of an off hand', () => {
     const second = (id: string) => WEAPONS[id].skills[1];
-    expect(['staff', 'greatsword', 'spear', 'bow'].map(second)).toEqual(['magic_bolt', 'circle_swing', 'circle_swing_spear', 'switch_mode']);
-    expect(['sword', 'mace', 'dagger'].map(second)).toEqual([undefined, undefined, undefined]);
+    expect(['greatsword', 'bow'].map(second)).toEqual(['circle_swing', 'switch_mode']);
+    expect(['staff', 'spear', 'sword', 'mace', 'dagger'].map(second)).toEqual(Array(5).fill(undefined));
   });
 });
 

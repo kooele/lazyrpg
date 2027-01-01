@@ -68,7 +68,7 @@
       "description": "Reach weapon: strikes from 2 tiles away, trading some of the greatsword's power for range.",
       "base": { "pAtk": 20, "mAtk": 10 },
       "modifiers": { "mAtk": 0.75 },
-      "skills": ["basic_attack", "circle_swing_spear"]
+      "skills": ["basic_attack"]
     },
     "bow": {
       "name": "Bow", "hands": 2, "art": "bow", "range": 5, "kg": 1.5,
@@ -82,7 +82,7 @@
       "description": "The spellcaster's weapon: the most M.Atk for damage and healing, with a 2-tile reach.",
       "base": { "pAtk": 10, "mAtk": 20 },
       "modifiers": { "pAtk": 0.8, "mAtk": 1.2 },
-      "skills": ["basic_attack", "magic_bolt"]
+      "skills": ["basic_attack"]
     },
     "unarmed": {
       "name": "Unarmed", "hands": 1, "art": "unarmed", "range": 1.5, "builtIn": true,
@@ -96,17 +96,17 @@
   "offhands": {
     "shield": {
       "name": "Shield", "kg": 1.6,
-      "description": "Guards you one on one, and makes a wall beside your allies' shields.",
+      "description": "Blocks the enemy you're fighting, or shots while you're free, and slams.",
       "base": { "defense": 12 },
       "modifiers": {},
-      "skills": ["guard"]
+      "skills": ["block", "shield_slam"]
     },
     "dagger": {
       "name": "Off-Hand Dagger", "pairName": "Dagger", "kg": 0.4,
       "description": "A second blade for a quick stab between attacks.",
       "base": { "pAtk": 6, "mAtk": 4, "pPen": 2 },
       "modifiers": {},
-      "skills": ["quick_attack"]
+      "skills": ["quick_attack", "dagger_throw"]
     },
     "hand_bow": {
       "name": "Hand Bow", "kg": 1.1,

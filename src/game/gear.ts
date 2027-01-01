@@ -140,7 +140,7 @@ export function applyGear(stats: Stats, c: Pick<Character, 'enemyType' | 'weapon
 }
 
 /**
- * Penetration % from different sources multiplies: each ignores its share of the Defense the others leave
+ * Penetration % from different sources multiplies: each ignores its share of the Armor the others leave
  * (50% and 25% = 62.5%, not 75%). Whole percents.
  */
 export function combinePenPct(a: number, b: number): number {

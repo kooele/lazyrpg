@@ -1,4 +1,5 @@
-// The Sword's and the Dagger's skills: Parry, Single Combat and Blade Dance; Sidestep, Poisoned Blade and Rhythm.
+// The Sword's and the Dagger's skills: Parry, Lunge, Single Combat and Blade Dance; Sidestep, Poisoned Blade, In the Zone
+// and Rhythm.
 import { describe, expect, it } from 'vitest';
 import { SKILLS, STATUSES, skillStatText } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
@@ -38,8 +39,11 @@ const costs = (id: string) => [SKILLS[id].ap, SKILLS[id].mana, SKILLS[id].cooldo
 
 describe('Sword', () => {
   it('costs and texts', () => {
-    expect(['parry', 'blade_dance'].map(costs)).toEqual([[1, 20, 2, 3], [3, 60, 4, 12]]);
-    expect(SKILLS.single_combat.level).toBe(8);
+    expect(['parry', 'blade_dance'].map(costs)).toEqual([[1, 20, 2, 3], [3, 60, 4, 7]]);
+    expect(costs('lunge')).toEqual([2, 30, 2, 5]);
+    expect(costs('execute')).toEqual([2, 30, 3, 5]);
+    expect([SKILLS.execute.maxRank, SKILLS.single_combat.level]).toEqual([1, 9]);
+    expect(skillStatText(SKILLS.lunge)).toContain('60% P.Atk, +30% P.Atk for each tile dashed, Dash up to 2 tiles to the target');
     expect(skillStatText(SKILLS.blade_dance)).toContain('Basic attack x3 (80% damage each)');
   });
 
@@ -90,6 +94,26 @@ describe('Sword', () => {
       expect(before - u.hp).toBe(want);
       expect(has(u, 'parrying')).toBeDefined();
     }
+  });
+
+  it('Lunge: 60% to an enemy next to you, and 30% more for each tile dashed, up to 2', () => {
+    for (const [x, y, ran, to] of [[4, 3, 0, [3, 3]], [5, 3, 1, [4, 3]], [6, 3, 2, [5, 3]], [6, 6, 2, [5, 5]]] as const) {
+      const { battle, units: [u, e] } = setup([[hero('sword', ['lunge']), 'player', 3, 3], [hero('spear'), 'enemy', x, y]]);
+      expect(battle.canAim(u, SKILLS.lunge, e), `${x},${y}`).toBe(true);
+      const want = battle.hitDamage(u, e, { pAtk: 0.6 + 0.3 * ran });
+      expect(battle.previewHits(u, battle.asDashed(u, SKILLS.lunge, e), e)).toEqual([want]);
+      battle.perform(u, 'lunge', e);
+      expect([5000 - e.hp, at(u), u.engagedWith, u.ap], `${x},${y}`).toEqual([want, [...to], e.uid, 1]);
+    }
+    const { battle, units: [u, e] } = setup([[hero('sword', ['lunge']), 'player', 3, 3], [hero('spear'), 'enemy', 7, 3]]);
+    expect(battle.canAim(u, SKILLS.lunge, e)).toBe(false); // a third tile
+  });
+
+  it('the AI lunges at whoever its blade can\'t reach', () => {
+    const { battle, units: [u, e] } = setup([[hero('sword', ['lunge']), 'player', 3, 3], [hero('spear'), 'enemy', 6, 3]]);
+    u.moved = true;
+    u.ap = 2;
+    expect(bestAction(battle, u)).toEqual({ id: 'lunge', target: { x: e.x, y: e.y } });
   });
 
   it('Single Combat: +15% to your opponent, unless another enemy is next to you', () => {
@@ -185,6 +209,56 @@ describe('Dagger', () => {
     expect([5000 - e.hp, has(e, 'poison')?.stacks]).toEqual([want, 2]);
     battle.endPhase();
     expect(5000 - e.hp).toBe(want + 5000 * 2 * STATUSES.poison.damagePctMaxHpPerStack!);
+  });
+
+  it('In the Zone with a dagger: every basic attack that turn can dash a tile to its target', () => {
+    const { battle, units: [u, a, b, c] } = setup([[hero('dagger', ['in_the_zone', 'backstab']), 'player', 1, 3], [hero('spear'), 'enemy', 3, 3], [hero('spear'), 'enemy', 4, 5], [hero('spear'), 'enemy', 7, 5]]);
+    const reach = (t: Unit) => battle.canAim(u, SKILLS.basic_attack, t);
+    expect(reach(a)).toBe(false);
+    battle.perform(u, 'in_the_zone', u);
+    expect(reach(a)).toBe(false); // from the next turn
+    battle.endPhase();
+    battle.endPhase();
+    expect([reach(a), reach(b), battle.canAim(u, SKILLS.backstab, a)]).toEqual([true, false, false]);
+    expect(battle.strikesFrom(u, battle.def(u, 'basic_attack'), a)).toEqual({ x: 2, y: 3 });
+    const want = battle.hitDamage(u, a, { pAtk: 1 });
+    battle.perform(u, 'basic_attack', a);
+    expect([at(u), 5000 - a.hp, u.ap, u.engagedWith]).toEqual([[2, 3], want, 3, a.uid]);
+    // Engaged, it's the opponent or nobody.
+    expect(reach(b)).toBe(false);
+    for (const x of [u, a]) x.engagedWith = null;
+    u.x = 3;
+    u.y = 4; // next to both: no dash
+    battle.perform(u, 'basic_attack', b);
+    expect([at(u), u.ap, has(u, 'in_the_zone')]).toEqual([[3, 4], 3, undefined]);
+    // The free ones are spent; one that's paid for dashes too, this turn.
+    for (const x of [u, b]) x.engagedWith = null;
+    u.x = 5;
+    u.y = 5;
+    u.cooldowns = {};
+    battle.perform(u, 'basic_attack', c);
+    expect([at(u), u.ap, c.hp < 5000]).toEqual([[6, 5], 1, true]);
+    for (const x of [u, c]) x.engagedWith = null;
+    battle.endPhase();
+    battle.endPhase();
+    u.x = 5;
+    expect(reach(c)).toBe(false);
+  });
+
+  it('In the Zone with a bow, or held in place, has no dash', () => {
+    const bow = setup([[hero('bow', ['in_the_zone']), 'player', 3, 3], [hero('spear'), 'enemy', 5, 3]]);
+    bow.battle.perform(bow.units[0], 'in_the_zone', bow.units[0]);
+    bow.battle.endPhase();
+    bow.battle.endPhase();
+    expect(bow.battle.apCost(bow.units[0], SKILLS.bow_attack)).toBe(0);
+    expect(bow.battle.def(bow.units[0], 'bow_attack').charge).toBeUndefined();
+    const { battle, units: [u, near, far] } = setup([[hero('dagger', ['in_the_zone']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3], [hero('spear'), 'enemy', 3, 5]]);
+    battle.perform(u, 'in_the_zone', u);
+    battle.endPhase();
+    battle.endPhase();
+    expect(battle.canAim(u, SKILLS.basic_attack, far)).toBe(true);
+    u.statuses.push({ id: 'pinned', name: 'Pinned', debuff: true, stacks: 1, amount: 0, turns: 2, tick: 'end' });
+    expect([battle.isUsable(u, 'basic_attack'), battle.canAim(u, SKILLS.basic_attack, near), battle.canAim(u, SKILLS.basic_attack, far)]).toEqual([true, true, false]);
   });
 
   it('Rhythm: 10% more with each attack on the same enemy in a turn, up to 30%', () => {

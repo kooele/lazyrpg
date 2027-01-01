@@ -23,7 +23,9 @@ export function rangeFor(s: SkillDef, ctx: ReachContext): number {
   // Movement is in points (grass = 4 per tile); convert to tiles.
   // Charges with a rangeScale (Blitz) run as far as the user's Movement allows, like movement skills.
   if (hasTag(s, 'movement') || hasTag(s, 'leap') || (s.charge && s.rangeScale !== undefined)) return Math.floor(((s.rangeScale ?? 1) * ctx.movement) / MOVEMENT_PER_TILE);
-  if (usesWeaponReach(s)) return basicFor(s, ctx).range + (s.weaponRangeBonus ?? 0);
+  // As far as a target next to the end of the dash (Lunge: 2 tiles and one more, which is 4 away cornerwise).
+  if (s.dash !== undefined) return Math.round((s.dash + 1) * Math.SQRT2);
+  if (usesWeaponReach(s)) return Math.min(basicFor(s, ctx).range + (s.weaponRangeBonus ?? 0), s.maxRange ?? Infinity);
   return s.range;
 }
 
@@ -78,7 +80,8 @@ export function skillShape(s: SkillDef, ctx: ReachContext): { kind: 'targets' | 
       const r = rangeFor(s, ctx);
       const min = minRangeFor(s, ctx);
       // (Sidestep: the tiles around an enemy on any of those around you.)
-      scan(r, (p, d) => d >= min - EPS && withinRange(d, r) && (!s.aroundEnemy || Math.max(Math.abs(p.x), Math.abs(p.y)) <= 2));
+      const most = s.aroundEnemy ? 2 : s.dash === undefined ? Infinity : s.dash + 1;
+      scan(r, (p, d) => d >= min - EPS && withinRange(d, r) && Math.max(Math.abs(p.x), Math.abs(p.y)) <= most);
       return { kind: 'targets', tiles };
     }
   }

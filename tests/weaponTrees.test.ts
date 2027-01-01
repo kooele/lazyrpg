@@ -4,7 +4,7 @@ import equipmentJson from '../src/data/equipment.json';
 import skillsJson from '../src/data/skills.json';
 import { SKILLS, SKILL_TREES, TREE_SKILLS, WEAPON_SKILLS, WEAPON_TREES, parseContent } from '../src/data/content';
 import type { Character } from '../src/data/types';
-import { allSkills, choiceWith, createCharacter, freePoints, makeRng, pointsUsed, rankOf, sanitizeLoadout, skillPoints, skillShift, takeOff, wear } from '../src/game/character';
+import { choiceWith, createCharacter, freePoints, makeRng, pointsUsed, rankOf, sanitizeLoadout, skillPoints, skillShift, takeOff, wear } from '../src/game/character';
 import { newCampaign } from '../src/game/city';
 import { classOf } from '../src/game/classes';
 import { gear } from '../src/game/gear';
@@ -24,18 +24,21 @@ function hero(weapon: string, level = 12, offhand = ''): Character {
 const learn = (c: Character, ...ids: string[]) => ids.forEach((id) => expect(learnSkill(c, id), `${id}: ${learnBlock(c, id)}`).toBe(true));
 
 describe('weapon tree data', () => {
-  it('each weapon but the Staff teaches skills of its own; Weapon Master is gone', () => {
+  it('each weapon teaches skills of its own; Weapon Master is gone', () => {
     expect(Object.fromEntries(Object.entries(WEAPON_TREES).map(([w, t]) => [w, t!.skills]))).toEqual({
-      sword: ['double_strike', 'parry', 'execute', 'shield_slam', 'single_combat', 'blade_dance'],
-      mace: ['mace_sunder', 'concuss', 'brutalize', 'shield_slam', 'deep_dents', 'earthshaker'],
-      dagger: ['backstab', 'sidestep', 'life_risking_strike', 'dagger_poisoned_blade', 'rhythm', 'in_the_zone'],
-      greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'room_to_swing', 'whirlwind'],
-      spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'keep_away', 'impale'],
-      bow: ['double_strike', 'snap_shot', 'scatter', 'piercing_shot', 'light_feet', 'steady', 'in_the_zone'],
+      sword: ['double_strike', 'parry', 'execute', 'lunge', 'blade_dance', 'single_combat'],
+      mace: ['mace_sunder', 'concuss', 'brutalize', 'concussive_slam', 'earthshaker', 'deep_dents'],
+      dagger: ['backstab', 'sidestep', 'life_risking_strike', 'dagger_poisoned_blade', 'in_the_zone', 'rhythm'],
+      greatsword: ['greatsword_cleave', 'wind_up', 'execute', 'life_risking_strike', 'brutalize', 'whirlwind', 'room_to_swing'],
+      spear: ['power_strike', 'butt_strike', 'spear_set_spear', 'hook', 'circle_swing_spear', 'impale', 'keep_away'],
+      bow: ['double_strike', 'snap_shot', 'aim', 'scatter', 'piercing_shot', 'in_the_zone', 'light_feet', 'steady'],
+      staff: ['magic_bolt', 'focus', 'meditate', 'quick_cast', 'gentle_hand'],
     });
+    // A row each: level 1, 3, 5 (a pick-one), 7 (the finisher) and 9 (the mastery); the Staff's finisher is still to come.
+    for (const [w, t] of Object.entries(WEAPON_TREES)) expect([...new Set(t!.skills.map((id) => SKILLS[id].level))], w).toEqual(w === 'staff' ? [1, 3, 5, 9] : [1, 3, 5, 7, 9]);
+    for (const t of Object.values(WEAPON_TREES)) for (const id of t!.skills) expect(SKILLS[id].tags.includes('mastery'), id).toBe(SKILLS[id].level === 9);
     expect(SKILL_TREES.filter((t) => t.tab === 'warrior').map((t) => [t.name, t.skills.length])).toEqual([['Vanguard', 4], ['Infighter', 4], ['Assassin', 4]]);
     for (const id of Object.keys(WEAPON_SKILLS)) expect(TREE_SKILLS).toContain(id);
-    expect(['double_strike', 'power_strike', 'backstab', 'execute', 'shield_slam', 'brutalize', 'life_risking_strike', 'in_the_zone'].map((id) => SKILLS[id].level)).toEqual([1, 1, 1, 5, 5, 5, 5, 12]);
   });
 
   it('broken trees are rejected', () => {
@@ -45,13 +48,12 @@ describe('weapon tree data', () => {
       return () => parseContent(d, eq);
     };
     expect(bad((d) => { d.weaponTrees.halberd = { skills: ['execute'] }; })).toThrow(/weaponTrees.halberd.*not a weapon/);
-    expect(bad((d) => { d.weaponTrees.spear.skills.push('flying_kick'); })).toThrow(/weaponTrees.spear.skills\[6\]/);
+    expect(bad((d) => { d.weaponTrees.spear.skills.push('flying_kick'); })).toThrow(/weaponTrees.spear.skills\[7\]/);
     expect(bad((d) => { d.weaponTrees.spear.skills.push('charge'); })).toThrow(/"charge" is already in "skillTrees"/);
     expect(bad((d) => { d.weaponTrees.sword.choices = [['execute']]; })).toThrow(/needs at least two/);
     expect(bad((d) => { d.weaponTrees.sword.choices = [['execute', 'brutalize']]; })).toThrow(/not in this weapon's skills/);
-    expect(bad((d) => { d.skills.shield_slam.needsOffhand = 'buckler'; })).toThrow(/needsOffhand.*not an off hand/);
     const free = JSON.parse(JSON.stringify(equipmentJson));
-    free.offhands.shield.skills.push('shield_slam');
+    free.offhands.shield.skills.push('execute');
     expect(bad(() => undefined, free)).toThrow(/learned in a weapon tree/);
   });
 });
@@ -69,27 +71,16 @@ describe('learning from a weapon', () => {
   });
 
   it('each weapon has pick-ones of its own', () => {
-    expect(choiceWith(hero('sword'), 'execute')).toEqual(['shield_slam']);
+    expect(choiceWith(hero('sword'), 'execute')).toEqual(['lunge']);
+    expect(choiceWith(hero('spear'), 'circle_swing_spear')).toEqual(['spear_set_spear', 'hook']);
+    expect(choiceWith(hero('bow'), 'aim')).toEqual(['snap_shot']);
+    expect(choiceWith(hero('staff'), 'meditate')).toEqual(['quick_cast']);
     expect(choiceWith(hero('greatsword'), 'execute')).toEqual(['life_risking_strike', 'brutalize']);
     expect(choiceWith(hero('dagger'), 'life_risking_strike')).toEqual(['dagger_poisoned_blade']);
     const c = hero('greatsword');
     learn(c, 'execute');
     expect(nodeState(c, 'brutalize')).toBe('notChosen');
     expect(learnBlock(c, 'brutalize')).toMatch(/choice with Execute/);
-  });
-
-  it('Shield Slam takes a shield to learn and to use; without one it is kept but out of reach', () => {
-    const c = hero('sword');
-    expect(learnBlock(c, 'shield_slam')).toBe('Shield Slam needs a Shield in the other hand.');
-    expect(nodeState(c, 'shield_slam')).toBe('skillLocked');
-    wear(c, 'offhand', gear('shield'));
-    learn(c, 'shield_slam');
-    expect(allSkills(c)).toContain('shield_slam');
-    wear(c, 'offhand', gear('dagger'));
-    expect(c.skillIds).toEqual(['shield_slam']);
-    expect(allSkills(c)).not.toContain('shield_slam');
-    wear(c, 'weapon', gear('mace'));
-    expect(c.skillIds).toEqual(['shield_slam']); // the Mace teaches it too
   });
 });
 
@@ -117,10 +108,10 @@ describe('changing weapon', () => {
 
   it('a better one of the same weapon, or another off hand, changes nothing', () => {
     const c = hero('sword', 12, 'shield');
-    learn(c, 'double_strike', 'shield_slam');
+    learn(c, 'double_strike', 'execute');
     wear(c, 'weapon', gear('sword', 'masterwork'));
     wear(c, 'offhand', gear('dagger'));
-    expect([c.skillIds, c.weaponSkills]).toEqual([['double_strike', 'shield_slam'], undefined]);
+    expect([c.skillIds, c.weaponSkills]).toEqual([['double_strike', 'execute'], undefined]);
   });
 
   it('only as much is learned again as there are points for', () => {

@@ -1,7 +1,7 @@
-// The Mace's and the Greatsword's skills: Sunder, Concuss, Deep Dents and Earthshaker; Cleave, Wind Up, Room to Swing and
+// The Mace's and the Greatsword's skills: Sunder, Concuss, Concussive Slam, Deep Dents and Earthshaker; Cleave, Wind Up, Room to Swing and
 // Whirlwind.
 import { describe, expect, it } from 'vitest';
-import { SKILLS, STATUSES, skillStatText } from '../src/data/content';
+import { SKILLS, skillStatText } from '../src/data/content';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { bestAction, runAiTurn } from '../src/game/ai';
@@ -33,7 +33,7 @@ const hits = (events: ReturnType<Battle['perform']>) => events.flatMap((e) => (e
 const has = (u: Unit, id: string) => u.statuses.find((s) => s.id === id);
 
 describe('Mace', () => {
-  it('Sunder: 100 / 115 / 130% of the basic attack, and Corrode for 2 turns', () => {
+  it('Sunder: 100 / 115 / 130% of the basic attack, and Sundered for 2 turns', () => {
     const ranks = [SKILLS.mace_sunder, ...SKILLS.mace_sunder.higherRanks!];
     expect(ranks.map((s) => [s.basicAttackDamage?.[0] ?? 1, s.mana, s.cooldown, s.ap])).toEqual([[1, 20, 2, 2], [1.15, 30, 2, 2], [1.3, 40, 2, 2]]);
     const { battle, units: [u, e] } = setup([[hero('mace', ['mace_sunder']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
@@ -42,11 +42,11 @@ describe('Mace', () => {
     battle.perform(u, 'mace_sunder', e);
     expect(5000 - e.hp).toBe(basic); // it keeps the mace's penetration, and lands before the armor gives
     expect(e.engagedWith).toBe(u.uid);
-    expect(has(e, 'corrode')).toMatchObject({ turns: 2 });
-    expect(battle.stat(e, 'defense')).toBe(Math.round(def * 0.75));
+    expect(has(e, 'sundered')).toMatchObject({ turns: 2 });
+    expect(battle.stat(e, 'defense')).toBe(Math.round(def * 0.7));
   });
 
-  it('Concuss: 40% for 1 AP, and Staggers only an enemy that was Corroded already', () => {
+  it('Concuss: 40% for 1 AP, and Staggers only an enemy that was Sundered already', () => {
     const fight = () => setup([[hero('mace', ['mace_sunder', 'concuss']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
     const plain = fight();
     plain.battle.perform(plain.units[0], 'concuss', plain.units[1]);
@@ -59,29 +59,72 @@ describe('Mace', () => {
     expect(has(e, 'staggered')).toBeDefined();
     battle.endPhase();
     expect([e.ap, e.moved]).toEqual([2, true]);
-    expect(skillStatText(SKILLS.concuss)).toContain('Staggered (1 turn, only with Corrode)');
+    expect(skillStatText(SKILLS.concuss)).toContain('Staggered (1 turn, only with Sundered)');
   });
 
-  it('Deep Dents: a Corrode of 40%, which a plain one does not weaken; others\' stay at 25%', () => {
-    const { battle, units: [deep, plain, e] } = setup([
-      [hero('mace', ['mace_sunder', 'deep_dents']), 'player', 3, 3], [hero('mace', ['mace_sunder']), 'player', 5, 3], [hero('spear'), 'enemy', 4, 3],
-    ]);
-    const def = battle.stat(e, 'defense');
-    battle.perform(plain, 'mace_sunder', e);
-    expect(battle.stat(e, 'defense')).toBe(Math.round(def * 0.75));
-    for (const x of [deep, plain, e]) x.engagedWith = null;
-    battle.perform(deep, 'mace_sunder', e);
-    expect(battle.stat(e, 'defense')).toBe(Math.round(def * 0.6));
-    expect(e.statuses.filter((s) => s.id === 'corrode')).toHaveLength(1);
-    for (const x of [deep, plain, e]) x.engagedWith = null;
-    plain.ap = 2;
-    plain.cooldowns = {};
-    battle.perform(plain, 'mace_sunder', e);
-    expect(battle.stat(e, 'defense')).toBe(Math.round(def * 0.6));
+  it('Sundered is as deep as the rank of Sunder: 30 / 35 / 40% of the Armor, and the deeper one stays', () => {
+    const c = (rank: number) => Object.assign(hero('mace', ['mace_sunder']), { skillRanks: { mace_sunder: rank } });
+    for (const [rank, share, text] of [[1, 0.7, '-30% Armor'], [2, 0.65, '-35% Armor'], [3, 0.6, '-40% Armor']] as const) {
+      const { battle, units: [u, e] } = setup([[c(rank), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
+      const armor = battle.stat(e, 'defense');
+      battle.perform(u, 'mace_sunder', e);
+      expect(battle.stat(e, 'defense')).toBe(Math.round(armor * share));
+      expect(skillStatText(battle.def(u, 'mace_sunder'))).toContain(`Sundered (${text}, 2 turns)`);
+    }
+    const { battle, units: [weak, strong, e] } = setup([[c(1), 'player', 3, 3], [c(3), 'player', 5, 3], [hero('spear'), 'enemy', 4, 3]]);
+    const armor = battle.stat(e, 'defense');
+    for (const u of [strong, weak]) {
+      for (const x of [strong, weak, e]) x.engagedWith = null;
+      battle.perform(u, 'mace_sunder', e);
+      expect(battle.stat(e, 'defense')).toBe(Math.round(armor * 0.6));
+    }
+    expect(e.statuses.filter((s) => s.id === 'sundered')).toHaveLength(1);
+  });
+
+  it('Deep Dents: every attack leaves the enemy Sundered for 3 turns, as deep as the rank of Sunder', () => {
+    const c = (skills: string[], rank?: number) => Object.assign(hero('mace', skills), rank ? { skillRanks: { mace_sunder: rank } } : {});
+    for (const [skills, rank, use, share] of [
+      [['deep_dents'], undefined, 'basic_attack', 0.7], [['deep_dents', 'mace_sunder'], 3, 'basic_attack', 0.6], [['deep_dents', 'mace_sunder'], 2, 'mace_sunder', 0.65],
+      [['deep_dents', 'kick'], undefined, 'kick', 0.7],
+    ] as const) {
+      const { battle, units: [u, e] } = setup([[c([...skills], rank), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
+      const armor = battle.stat(e, 'defense');
+      const want = battle.previewHits(u, battle.def(u, use), e)[0];
+      battle.perform(u, use, e);
+      expect(5000 - e.hp, use).toBe(want); // the blow itself meets the Armor as it was
+      expect([battle.stat(e, 'defense'), has(e, 'sundered')?.turns, e.statuses.length], use).toEqual([Math.round(armor * share), 3, 1]);
+    }
+    // Free attacks too, and not on its own side.
+    const { battle, units: [u, e, ally] } = setup([[hero('mace', ['deep_dents', 'earthshaker']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3], [hero('spear'), 'player', 3, 4]]);
+    u.engagedWith = e.uid;
+    e.engagedWith = u.uid;
+    battle.endPhase();
+    battle.disengage(e);
+    expect(has(e, 'sundered')?.turns).toBe(3);
+    battle.endPhase();
+    battle.perform(u, 'earthshaker', u);
+    expect([ally.hp < 5000, !!has(ally, 'sundered')]).toEqual([true, false]);
     // It's always on, takes no passive slot and isn't on the skill bar.
-    expect(battle.passives(deep).map((s) => s.id)).toEqual(['deep_dents']);
-    expect(deep.character.passiveIds).toBeUndefined();
-    expect(skillBarLayout(deep.character)).not.toContain('deep_dents');
+    expect(battle.passives(u).map((s) => s.id)).toEqual(['deep_dents']);
+    expect(u.character.passiveIds).toBeUndefined();
+    expect(skillBarLayout(u.character)).not.toContain('deep_dents');
+  });
+
+  it('Concussive Slam: 50%, and the enemy starts its next turn with 1 AP', () => {
+    const { battle, units: [u, e] } = setup([[hero('mace', ['concussive_slam', 'earthshaker']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
+    expect([SKILLS.concussive_slam.ap, SKILLS.concussive_slam.mana, SKILLS.concussive_slam.cooldown, SKILLS.concussive_slam.level]).toEqual([2, 30, 3, 5]);
+    expect(skillStatText(SKILLS.concussive_slam)).toContain('Staggered (-2 AP, 1 turn)');
+    const want = battle.hitDamage(u, e, { pAtk: 0.5 });
+    battle.perform(u, 'concussive_slam', e);
+    expect(5000 - e.hp).toBe(want);
+    // A plain Stagger on top adds nothing.
+    u.ap = 3;
+    battle.perform(u, 'earthshaker', u);
+    battle.endPhase();
+    expect([e.ap, e.moved]).toEqual([1, true]);
+    battle.endPhase();
+    battle.endPhase();
+    expect(e.ap).toBe(3);
   });
 
   it('Earthshaker: 130% to everyone within 2 tiles, allies too, and Staggers them', () => {
@@ -109,17 +152,17 @@ describe('Greatsword', () => {
       expect(got).toEqual(expect.arrayContaining(want));
     });
     expect(battle.canAim(u, SKILLS.greatsword_cleave, { x: 5, y: 3 })).toBe(false);
-    expect([SKILLS.greatsword_cleave, ...SKILLS.greatsword_cleave.higherRanks!].map((s) => [s.basicAttackDamage![0], s.mana])).toEqual([[1.1, 20], [1.2, 30], [1.3, 40]]);
-    expect(skillStatText(SKILLS.greatsword_cleave)).toContain('The 3 tiles in front of you (allies too), Basic attack (110% damage)');
+    expect([SKILLS.greatsword_cleave, ...SKILLS.greatsword_cleave.higherRanks!].map((s) => [s.basicAttackDamage?.[0], s.mana])).toEqual([[undefined, 20], [1.15, 30], [1.3, 40]]);
+    expect(skillStatText(SKILLS.greatsword_cleave)).toContain('The 3 tiles in front of you (allies too), Basic attack\n');
   });
 
-  it('Cleave: 110% to each of them, allies too, with enchantments, and no engaging', () => {
+  it('Cleave: a full basic attack to each of them, allies too, with enchantments, and no engaging', () => {
     const { battle, units: [u, a, b, ally, behind] } = setup([
       [hero('greatsword', ['greatsword_cleave', 'arcane_weapon']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 2], [hero('spear'), 'enemy', 4, 4], [hero('spear'), 'player', 4, 3], [hero('spear'), 'enemy', 2, 3],
     ]);
     battle.perform(u, 'arcane_weapon', u);
     const want = battle.previewHits(u, SKILLS.greatsword_cleave, a);
-    expect(want).toEqual([battle.hitDamage(u, a, { pAtk: 1.1 }), battle.hitDamage(u, a, { mAtk: 0.4 })]);
+    expect(want).toEqual([battle.hitDamage(u, a, { pAtk: 1 }), battle.hitDamage(u, a, { mAtk: 0.4 })]);
     const events = battle.perform(u, 'greatsword_cleave', { x: 4, y: 3 });
     expect(new Set(hits(events))).toEqual(new Set([a.uid, b.uid, ally.uid]));
     expect(5000 - a.hp).toBe(want[0] + want[1]);
@@ -137,13 +180,13 @@ describe('Greatsword', () => {
     expect([opp.hp < 5000, other.hp < 5000]).toEqual([true, true]);
   });
 
-  it('Wind Up: the next weapon attack this turn deals 30% more, then it is gone; anything else leaves it be', () => {
+  it('Wind Up: the next weapon attack this turn deals 20% more, then it is gone; anything else leaves it be', () => {
     const { battle, units: [u, e] } = setup([[hero('greatsword', ['wind_up', 'pocket_sand']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3]]);
     battle.perform(u, 'wind_up', u);
     expect([u.ap, has(u, 'wound_up')?.turns]).toEqual([2, 1]);
     battle.perform(u, 'pocket_sand', e);
     expect(has(u, 'wound_up')).toBeDefined();
-    const want = battle.hitDamage(u, e, { pAtk: 1.3 });
+    const want = battle.hitDamage(u, e, { pAtk: 1.2 });
     expect(battle.previewHits(u, battle.basicAttack(u), e)).toEqual([want]);
     battle.perform(u, 'basic_attack', e);
     expect(5000 - e.hp).toBe(want);
@@ -168,11 +211,11 @@ describe('Greatsword', () => {
     expect(attack(['room_to_swing'], ['enemy'], true)).toBeCloseTo(0.9, 2);
   });
 
-  it('Whirlwind: 170% to everyone next to you for the whole turn', () => {
+  it('Whirlwind: 140% to everyone next to you for the whole turn', () => {
     const { battle, units: [u, a, b, c, far] } = setup([
       [hero('greatsword', ['whirlwind']), 'player', 3, 3], [hero('spear'), 'enemy', 4, 3], [hero('spear'), 'enemy', 2, 2], [hero('spear'), 'player', 3, 4], [hero('spear'), 'enemy', 5, 3],
     ]);
-    const want = battle.hitDamage(u, a, { pAtk: 1.7 });
+    const want = battle.hitDamage(u, a, { pAtk: 1.4 });
     const events = battle.perform(u, 'whirlwind', u);
     expect(new Set(hits(events))).toEqual(new Set([a.uid, b.uid, c.uid]));
     expect([5000 - a.hp, far.hp, u.ap]).toEqual([want, 5000, 0]);
@@ -200,7 +243,7 @@ describe('the AI with them', () => {
     const near = turn(c, [[4, 3]]);
     expect(bestAction(near.battle, near.me)?.id).toBe('wind_up');
     runAiTurn(near.battle, near.me);
-    expect(5000 - near.foes[0].hp).toBe(near.battle.hitDamage(near.me, near.foes[0], { pAtk: 1.3 }));
+    expect(5000 - near.foes[0].hp).toBe(near.battle.hitDamage(near.me, near.foes[0], { pAtk: 1.2 }));
     const far = turn(c, [[8, 3]]);
     expect(bestAction(far.battle, far.me)?.id).not.toBe('wind_up');
   });
@@ -209,15 +252,14 @@ describe('the AI with them', () => {
     const { battle, me, foes: [foe] } = turn(hero('mace', ['concuss', 'mace_sunder']), [[4, 3]]);
     expect(bestAction(battle, me)?.id).toBe('mace_sunder');
     runAiTurn(battle, me);
-    expect([!!has(foe, 'corrode'), !!has(foe, 'staggered')]).toEqual([true, true]);
+    expect([!!has(foe, 'sundered'), !!has(foe, 'staggered')]).toEqual([true, true]);
   });
 });
 
 it('masteries are in the weapon trees, with their own tag, and say so', () => {
   for (const id of ['deep_dents', 'room_to_swing']) {
-    expect(SKILLS[id]).toMatchObject({ target: 'passive', level: 8 });
+    expect(SKILLS[id]).toMatchObject({ target: 'passive', level: 9 });
     expect(skillStatText(SKILLS[id])).toMatch(/^Effect: Mastery: /);
   }
   expect(allSkills(hero('mace', ['deep_dents']))).toContain('deep_dents');
-  expect(STATUSES.corrode.statPct!.defense! * SKILLS.deep_dents.deepens!.corrode).toBeCloseTo(-0.4);
 });

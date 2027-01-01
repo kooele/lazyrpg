@@ -100,7 +100,7 @@
       "abilities": [
         {"name": "Gore", "does": "basic tusk strike", "skill": "gore"},
         {"name": "Tusk Charge", "does": "run up to 4 tiles at an enemy, strike and knock it back 1 tile", "skill": "tusk_charge"},
-        {"name": "Ferocity", "does": "passive: +1% Defense per 1% Health missing (it fights harder when hurt)", "skill": "ferocity"}
+        {"name": "Ferocity", "does": "passive: +1% Armor per 1% Health missing (it fights harder when hurt)", "skill": "ferocity"}
       ]
     },
     "mountain_lion": {
@@ -167,7 +167,7 @@
       "abilities": [
         {"name": "Pincer", "does": "basic claw", "skill": "pincer"},
         {"name": "Crushing Grip", "does": "a claw that Slows (2 turns)", "skill": "crushing_grip"},
-        {"name": "Shell Up", "does": "Braced (+30% Defense) until its next turn", "skill": "shell_up"}
+        {"name": "Shell Up", "does": "Braced (+30% Armor) until its next turn", "skill": "shell_up"}
       ]
     },
     "giant_spider": {
@@ -501,7 +501,7 @@
       "abilities": [
         {"name": "Weapon Attack", "does": "spear, bow or staff", "skill": "basic_attack"},
         {"name": "Nimble Escape", "does": "each turn, once it has used up its AP, a free move with half its Movement", "skill": "nimble_escape"},
-        {"name": "Hex", "does": "shaman only: magic at 5 tiles that Corrodes (-25% Defense)", "skill": "hex"}
+        {"name": "Hex", "does": "shaman only: magic at 5 tiles that leaves its target Sundered (-25% Armor)", "skill": "hex"}
       ]
     },
     "hobgoblin": {
@@ -522,7 +522,7 @@
       ],
       "abilities": [
         {"name": "Weapon Attack", "does": "sword, spear or bow", "skill": "basic_attack"},
-        {"name": "Shield Wall", "does": "it and allies around it are Braced (+30% Defense)", "skill": "shield_wall"},
+        {"name": "Shield Wall", "does": "it and allies around it are Braced (+30% Armor)", "skill": "shield_wall"},
         {"name": "Volley", "does": "archers only: arcing shot that hits everyone within 1 tile of a tile 8 away, 50% P.Atk", "skill": "volley"}
       ]
     },
@@ -544,7 +544,7 @@
       "abilities": [
         {"name": "Weapon Attack", "does": "sword and shield", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it are Braced", "skill": "shield_wall"},
-        {"name": "Sunder", "does": "a blow that Corrodes armor", "skill": "sunder"},
+        {"name": "Sunder", "does": "a blow that leaves its target Sundered (-25% Armor)", "skill": "sunder"},
         {"name": "Battle Orders", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },
@@ -1048,7 +1048,7 @@
       ],
       "abilities": [
         {"name": "Sacrificial Knife", "does": "basic attack", "skill": "basic_attack"},
-        {"name": "Hex", "does": "a curse at 5 tiles that Corrodes", "skill": "hex"},
+        {"name": "Hex", "does": "a curse at 5 tiles that leaves its target Sundered", "skill": "hex"},
         {"name": "Fanatic", "does": "passive: never flees or surrenders", "skill": "fanatic"}
       ]
     },
@@ -1063,7 +1063,7 @@
         {"name": "Bandit Lancer", "weapon": "spear", "armor": "leather", "weight": 2, "skills": []},
         {"name": "Bandit Archer", "weapon": "bow", "armor": "leather", "skills": ["hamstring_shot"]},
         {"name": "Bandit Hexer", "weapon": "staff", "skills": ["hex"]},
-        {"name": "Bandit Cutthroat", "weapon": "dagger", "offhand": "hand_bow", "armor": "leather", "weight": 2, "skills": ["hand_bow_shot", "reload"]}
+        {"name": "Bandit Cutthroat", "weapon": "dagger", "offhand": "hand_bow", "armor": "leather", "weight": 2, "skills": ["outlaw_hand_bow_shot", "outlaw_reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
@@ -1098,12 +1098,12 @@
       "stats": {"health": 940, "pAtk": 165, "mAtk": 125, "defense": 105, "resist": 45, "movement": 16, "vision": 6, "pPen": 10},
       "skills": ["dirty_fighting"],
       "loadouts": [
-        {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["hand_bow_shot", "reload"]}
+        {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["outlaw_hand_bow_shot", "outlaw_reload"]}
       ],
       "weaponSkillUse": "basic",
       "abilities": [
         {"name": "Cutlass", "does": "basic attack", "skill": "basic_attack"},
-        {"name": "Hand Bow", "does": "a shot at 4 tiles, then a Reload", "skill": "hand_bow_shot"},
+        {"name": "Hand Bow", "does": "a shot at 4 tiles, then a Reload", "skill": "outlaw_hand_bow_shot"},
         {"name": "Dirty Fighting", "does": "Blinds", "skill": "dirty_fighting"}
       ]
     },
@@ -1122,7 +1122,7 @@
       ],
       "abilities": [
         {"name": "Witchfire", "does": "fire at 5 tiles that Burns (1 stack), every other turn", "skill": "witchfire"},
-        {"name": "Hex", "does": "Corrodes", "skill": "hex"},
+        {"name": "Hex", "does": "leaves its target Sundered", "skill": "hex"},
         {"name": "Jinx", "does": "Shocks", "skill": "jinx"},
         {"name": "Hedge Ward", "does": "a free shield of 50% of her Health for 2 turns", "skill": "hedge_ward"}
       ]
@@ -1178,7 +1178,7 @@
       "abilities": [
         {"name": "Sword", "does": "basic attack", "skill": "basic_attack"},
         {"name": "Shield Wall", "does": "allies around it Braced", "skill": "shield_wall"},
-        {"name": "Sunder", "does": "Corrodes", "skill": "sunder"},
+        {"name": "Sunder", "does": "leaves its target Sundered", "skill": "sunder"},
         {"name": "Rally", "does": "allies within 3 tiles get +20% P.Atk (Rallied, 2 turns)", "skill": "war_cry"}
       ]
     },

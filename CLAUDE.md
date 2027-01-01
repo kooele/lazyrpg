@@ -47,7 +47,8 @@ A major version update is one that changes the second number of the version (or 
   game shows: first the pending ones below, then any others found by comparing every id with its name (enemies, groups,
   skills, statuses, gear, traits, places). Shorter forms (`slums`, `bugbears`), numbered variants
   (`fire_breath_3`) and ids that tell apart things with the same name (two enemy skills called Vanish: `kill_vanish` is the
-  Assassin's, `vanish` the Imp's) are fine. Empty the list below once they're done.
+  Assassin's, `vanish` the Imp's) are fine. So is `defense` for the stat shown as Armor: `armor` is the gear worn on the
+  body. Empty the list below once they're done.
 - **Pending renames for the next one:** ids kept when their things were renamed within a version line, to keep saves
   loading, are listed here and renamed in the next major update (with every reference: data, code, tests, tools).
   None at the moment.

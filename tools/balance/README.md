@@ -60,7 +60,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 ## The model
 
 - A fighter's **value** is `sqrt(Health × damage per turn)`, the damage being its best attack stat cut by the other
-  side's Defense after penetration (Defense counts once), times its **factor**: a reference build's skill factor at
+  side's Armor after penetration (Armor counts once), times its **factor**: a reference build's skill factor at
   its level (`strength.skillFactors` in `guild.json`, measured by `bestiary-battles.sim.ts PART=factors`), an
   enemy type's `power` (in `enemies.json`).
 - A group's **power** is the sum of its members' worth, `(Σ value^(2/k))^k` with `k = strength.numbersExponent`
@@ -201,7 +201,20 @@ The Sword's and the Dagger's new skills, the same way:
   Guardian parries in 1 turn of 20, as plate leaves little mana for it, and two parries in three are struck at. Sidestep is rare (3
   uses in 340 turns): walking mostly gets to the same tile.
 
-The full pass, step 4 of the plan, hasn't been done. It was waiting for the trees' new skills, which would have undone it.
+The owner's adjustments to the weapon skills and off hands, and the Staff's tree (`docs/plans/weapon-trees.md`), the same way.
+Magic Bolt costs mana and a skill point now, finishers come at level 7 and masteries at 9. The expected party scores the
+same, within luck:
+
+| Level | 1 | 3 | 5 | 8 | 13 | 18 | 20 |
+|---|---|---|---|---|---|---|---|
+| Before | 75% | 68% | 61% | 68% | 69% | 66% | 67% |
+| After | 73% | 70% | 68% | 66% | 70% | 64% | 64% |
+
+(Levels 1 to 5 are compared with the trees as they first came, without their new skills.)
+
+The full pass, step 4 of the plan, hasn't been done. **Count area skills at 2 to 3 enemies a use there** (Circle Swing, Cleave,
+Whirlwind, Earthshaker, Scatter, Piercing Shot, Impale): a player who places people on purpose gets that, and the AI's party, which
+doesn't try, makes them look worse than they are.
 
 ## Last calibration
 

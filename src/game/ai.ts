@@ -185,8 +185,8 @@ export function playWith(battle: Battle, team: Team, how: Tactics): void {
   tactics.set(battle, { ...tactics.get(battle), [team]: how });
 }
 
-/** What a shot made ready again (Reload) is worth next to one that hits now; half that in an engagement, where it can't be fired. */
-const RELOAD_COUNTS = 0.5;
+/** What something made ready for a later turn (a shot with Reload, mana with Meditate) is worth next to a hit now; a shot half that in an engagement, where it can't be fired. */
+const LATER_COUNTS = 0.5;
 
 /** What bringing one unit onto the field is worth, per point of its Health. */
 const SUMMON_VALUE = 0.5;
@@ -217,7 +217,7 @@ const pushesOff = (battle: Battle, u: Unit, skill: SkillDef, t: Unit, from: Poin
   skill.basicAttack !== undefined && !!skill.knockback && u.engagedWith === t.uid && battle.pushEnd(t, dirTo(from, t), skill.knockback, u, from).path.length > 0;
 
 function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: Point): number {
-  skill = battle.skillFor(u, skill);
+  skill = battle.asDashed(u, battle.skillFor(u, skill), aim, from);
   const kind = aiTypeOf(u);
   // Traps: worth setting where a foe is likely to come through (see trapTiles).
   if (skill.zone?.hidden) return TRAP_VALUE;
@@ -271,7 +271,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
         const stackTurns = def.decay ? n : n * a.turns;
         score += lands * t.stats.health * (def.damagePctMaxHpPerStack ?? 0) * battle.statusDamageShare(t, def.mitigated) * stackTurns;
         // Weaker or fewer blows from it, harder ones on it.
-        score += lands * debuffWorth(battle, u, t, a.status, a.turns, n);
+        score += lands * debuffWorth(battle, u, t, a.status, a.turns, n, a.strength);
         if (how) score += lands * how.debuff(u, t, a.status);
       } else if (friendly && !def.debuff && !t.statuses.some((x) => x.id === a.status)) {
         // Buffs (Howl's Frenzy, War Cry's Rallied, Protection): the damage they add or prevent while they last.
@@ -312,9 +312,9 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
   // Reload: a shot for a later turn, at whoever it would hurt most.
   if (skill.loads) {
     const shot = battle.def(u, skill.loads);
-    score += RELOAD_COUNTS * (u.engagedWith ? 0.5 : 1) * Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, shot, foe).reduce((a, b) => a + b, 0)));
+    score += LATER_COUNTS * (u.engagedWith ? 0.5 : 1) * Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, shot, foe).reduce((a, b) => a + b, 0)));
   }
-  score += parryWorth(battle, u, skill);
+  score += parryWorth(battle, u, skill) + manaWorth(battle, u, skill);
   // Spawn Brood, Raise Dead: more fighters on its side.
   if (skill.summon) score += battle.summonCount(u, skill.summon) * ENEMIES[skill.summon.type].stats.health * (skill.summon.healthPct ?? 1) * SUMMON_VALUE;
   // Vanish, Mist Form: slipping out of sight is worth it when hurt and in danger.
@@ -322,6 +322,20 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
     if (ratio(u) < 0.6) score += Math.min(u.hp, threatAt(battle, u, from)) * 0.6;
   }
   return score;
+}
+
+/**
+ * Meditate: part of the best thing it has run out of mana for, a blow on a foe it knows of or a heal, for a later turn: as
+ * much of that as the mana it gets back goes toward it.
+ */
+function manaWorth(battle: Battle, u: Unit, skill: SkillDef): number {
+  const back = skill.restoreMana ? Math.min(u.stats.mana - u.mp, u.stats.mana * skill.restoreMana) : 0;
+  if (!back) return 0;
+  return LATER_COUNTS * Math.max(0, ...battle.skillIds(u).map((id) => battle.def(u, id)).filter((s) => battle.skillMana(u, s) > u.mp && !s.zone).map((s) => {
+    const worth = s.heal ? battle.healAmount(u, s, u)
+      : s.affects === 'ally' || !battle.skillFor(u, s).hits?.length ? 0 : Math.max(0, ...battle.knownFoes(u).map(({ foe }) => battle.previewHits(u, s, foe).reduce((a, b) => a + b, 0)));
+    return worth * Math.min(1, back / (battle.skillMana(u, s) - u.mp));
+  }));
 }
 
 /** Does `skill` ready its user to parry (Parry)? */
@@ -387,7 +401,7 @@ function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Uni
 const PINNED = { near: 0.25, far: 0.75 };
 /** The share of a foe's attack that losing all its Movement would cost it: most to one that fights at range and wants to step away, least to one that's where it wants to be. */
 const SLOWED = { ranged: 0.5, far: 0.4, near: 0.2 };
-/** Of the friends who could hit a target with its Defense down, the share who will. */
+/** Of the friends who could hit a target with its Armor down, the share who will. */
 const JOIN_IN = 0.7;
 
 /**
@@ -425,19 +439,19 @@ function getsTo(battle: Battle, x: Unit, o: Unit, moves: number): boolean {
 
 /**
  * What a debuff on foe `t` is worth to `u`'s side if it lands, in damage: what `t` won't deal (weaker blows, lost or
- * failing actions, a slower walk) and what the side deals on top (less Defense), over the turns it lasts.
+ * failing actions, a slower walk) and what the side deals on top (less Armor), over the turns it lasts.
  */
-function debuffWorth(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number): number {
+function debuffWorth(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number, strength = 1): number {
   const known = debuffWorths.get(battle);
-  const id = `${u.uid}|${t.uid}|${status}|${turns}|${stacks}`;
+  const id = `${u.uid}|${t.uid}|${status}|${turns}|${stacks}|${strength}`;
   const found = known?.get(id);
   if (found !== undefined) return found;
-  const value = workOutDebuff(battle, u, t, status, turns, stacks);
+  const value = workOutDebuff(battle, u, t, status, turns, stacks, strength);
   known?.set(id, value);
   return value;
 }
 
-function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number): number {
+function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: number, stacks: number, strength = 1): number {
   const def = STATUSES[status];
   const has = t.statuses.find((s) => s.id === status);
   // One stack too many: Burn explodes, Chilled freezes, Stone petrifies.
@@ -455,7 +469,7 @@ function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: 
   const foeTurns = def.tick === 'start' ? lasts - 1 : lasts;
   if (foeTurns > 0 && (mods.pAtk || mods.mAtk || mods.movement || def.failChance || def.apLoss || def.frozen || def.taunt)) {
     const blow = new Map(mine.map((o) => [o, bestBlow(battle, t, o)]));
-    const weaker = mods.pAtk || mods.mAtk ? battle.withStatus(u, t, status, () => new Map(mine.map((o) => [o, bestBlow(battle, t, o)]))) : blow;
+    const weaker = mods.pAtk || mods.mAtk ? battle.withStatus(u, t, status, () => new Map(mine.map((o) => [o, bestBlow(battle, t, o)])), strength) : blow;
     const near = !!t.engagedWith || mine.some((o) => dist(o, t) <= battle.basicAttack(t).range + EPS);
     for (let i = 1; i <= foeTurns; i++) {
       const victims = mine.filter((o) => getsTo(battle, t, o, i));
@@ -463,7 +477,8 @@ function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: 
       const most = Math.max(...victims.map((o) => blow.get(o)!));
       value += most - Math.max(...victims.map((o) => weaker.get(o)!));
       const lost = def.failChance ? 1 - (1 - def.failChance) ** (near ? 1 : 2) : 0;
-      const pinned = def.apLoss || def.frozen ? (near ? PINNED.near : PINNED.far) : 0;
+      // (Losing 2 AP, it can't make a full attack.)
+      const pinned = (def.apLoss ?? 0) * strength >= 2 ? 1 : def.apLoss || def.frozen ? (near ? PINNED.near : PINNED.far) : 0;
       const slowed = (isRanged(battle, t) ? SLOWED.ranged : near ? SLOWED.near : SLOWED.far) * Math.max(0, -(def.statPct?.movement ?? 0));
       value += most * Math.min(1, lost + pinned + slowed);
       // Taunted: it has to hit `u` instead of whoever it would hurt most.
@@ -477,7 +492,7 @@ function workOutDebuff(battle: Battle, u: Unit, t: Unit, status: string, turns: 
     for (const a of mine) {
       const now = a !== u && hasAttackLeft(battle, a) && getsTo(battle, a, t, 1) ? 1 : 0;
       const next = getsTo(battle, a, t, 2) ? after : 0;
-      if (now + next) extra += (now + next) * (battle.withStatus(u, t, status, () => bestBlow(battle, a, t)) - bestBlow(battle, a, t));
+      if (now + next) extra += (now + next) * (battle.withStatus(u, t, status, () => bestBlow(battle, a, t), strength) - bestBlow(battle, a, t));
     }
     value += Math.min(t.hp, extra * JOIN_IN);
   }
@@ -491,8 +506,8 @@ const onlyGuards = (skill: SkillDef): boolean => !!skill.shield || (skill.target
   return !!(statMods?.defense || statPct?.defense) && !statMods?.pAtk && !statPct?.pAtk && !statMods?.mAtk && !statPct?.mAtk;
 }));
 
-/** Nothing to stand still for instead of advancing: it only protects the user, or readies a shot (Reload). */
-const forLater = (skill: SkillDef): boolean => onlyGuards(skill) || !!skill.loads;
+/** Nothing to stand still for instead of advancing: it only protects the user, readies a shot (Reload) or brings back mana (Meditate). */
+const forLater = (skill: SkillDef): boolean => onlyGuards(skill) || !!skill.loads || !!skill.restoreMana;
 
 /** Does using `skill` move its user (a charge, leap or teleport)? */
 const movesUser = (skill: SkillDef) => !!skill.charge || !!skill.teleport || hasTag(skill, 'leap');
@@ -521,18 +536,18 @@ function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Optio
 }
 
 /**
- * Wind Up: worth what it adds to the best weapon attack in `list` that there's still the AP and mana for after it (nothing
- * if there's none).
+ * Wind Up, Aim, Focus: worth what it adds to the best attack in `list` (a weapon attack, for Wind Up) that there's still the
+ * AP and mana for after it (nothing if there's none).
  */
 function windUps(battle: Battle, u: Unit, from: Point, list: Option[], ap: number): Option[] {
   const out: Option[] = [];
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    const status = skill.selfStatus?.find((a) => STATUSES[a.status].nextWeaponAttackPct)?.status;
+    const status = skill.selfStatus?.find((a) => STATUSES[a.status].nextWeaponAttackPct || STATUSES[a.status].nextAttackPen)?.status;
     if (!status || skill.hits || skill.basicAttack || !battle.isUsable(u, id) || u.statuses.some((s) => s.id === status)) continue;
     const left = ap - battle.apCost(u, skill);
     const mana = u.mp - battle.skillMana(u, skill);
-    const then = list.filter((o) => battle.isWeaponAttack(u, o.skill) && battle.apCost(u, o.skill) <= left && battle.skillMana(u, o.skill) <= mana);
+    const then = list.filter((o) => (STATUSES[status].nextAttackPen ? !!battle.skillFor(u, o.skill).hits?.length : battle.isWeaponAttack(u, o.skill)) && battle.apCost(u, o.skill) <= left && battle.skillMana(u, o.skill) <= mana);
     let best = { total: 0, gain: 0 };
     battle.withStatus(u, u, status, () => {
       for (const o of then) {
@@ -545,7 +560,8 @@ function windUps(battle: Battle, u: Unit, from: Point, list: Option[], ap: numbe
   return out;
 }
 
-const bestOf = (list: Option[]): Option | null => list.reduce<Option | null>((x, y) => (!x || y.score > x.score ? y : x), null);
+/** The option worth most; of equals, the one that costs less mana (a Cleave before a Circle Swing that catches the same foes). */
+const bestOf = (list: Option[]): Option | null => list.reduce<Option | null>((x, y) => (!x || y.score > x.score + EPS || (y.score > x.score - EPS && y.skill.mana < x.skill.mana) ? y : x), null);
 
 function bestFrom(battle: Battle, u: Unit, from: Point, wantFree: boolean, includeDefensive = true): Option | null {
   return bestOf(options(battle, u, from, wantFree).filter((o) => includeDefensive || !forLater(o.skill)));
@@ -568,7 +584,7 @@ function afterUsing(battle: Battle, u: Unit, from: Point, o: Option): Done {
   const hit = hitBy(battle, u, o.skill, o.action.target, from).filter((t) => t.team !== u.team);
   const thrown = o.skill.knockback ?? o.skill.push ?? 0;
   const moves = !!(thrown || o.skill.pull);
-  const falls = (t: Unit) => !!o.skill.hits?.length && battle.previewHits(u, o.skill, t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t);
+  const falls = (t: Unit) => !!o.skill.hits?.length && battle.previewHits(u, battle.asDashed(u, o.skill, t, from), t).reduce((a, b) => a + b, 0) >= t.hp + battle.shieldOf(t);
   const lost = hit.filter((t) => moves || falls(t));
   const used = battle.skillFor(u, o.skill);
   const engages = (t: Unit) => hasTag(used, 'engage') || (used.engageWithin !== undefined && dist(from, t) <= used.engageWithin + EPS);

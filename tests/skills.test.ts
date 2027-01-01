@@ -540,7 +540,7 @@ describe('Cleric', () => {
       { c: hero(), team: 'enemy', at: { x: 5, y: 3 } },
     ]);
     expect(battle.unitTags(evil)).toEqual(['evil']);
-    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 80% M.Atk (ignores Defense), x1.5 vs Evil');
+    expect(skillEffect(SKILLS.smite)).toBe('5-tile cross, 80% M.Atk (ignores Armor), x1.5 vs Evil');
     plain.stats.defense = 200;
     evil.stats.defense = 200;
     const mAtk = battle.stat(c, 'mAtk');
@@ -769,7 +769,7 @@ describe('Assassin', () => {
 });
 
 describe('Power Strike and In the Zone', () => {
-  it('Power Strike: 130% on the target and 80% on whoever stands behind it', () => {
+  it('Power Strike: 120% on the target and half that on whoever stands behind it', () => {
     const { battle, units: [w, a, b] } = setup([
       { c: hero('sword', ['power_strike'], 'W'), team: 'player', at: { x: 3, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 4, y: 3 } },
@@ -777,8 +777,8 @@ describe('Power Strike and In the Zone', () => {
     ]);
     expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(b);
     const events = battle.perform(w, 'power_strike', a);
-    expect(damageTo(events, a)).toBe(130);
-    expect(damageTo(events, b)).toBe(80);
+    expect(damageTo(events, a)).toBe(120);
+    expect(damageTo(events, b)).toBe(60);
   });
 
   it('Power Strike: with no tile straight behind, it carries through to the one nearest the line', () => {
@@ -802,7 +802,7 @@ describe('Power Strike and In the Zone', () => {
     foe.alive = false;
     expect(battle.pierceVictim(w, SKILLS.power_strike, a)).toBe(ally);
     const events = battle.perform(w, 'power_strike', a);
-    expect(damageTo(events, ally)).toBe(80);
+    expect(damageTo(events, ally)).toBe(60);
   });
 
   it('In the Zone: next turn, two basic attacks cost no AP and ignore the cooldown', () => {
@@ -812,6 +812,7 @@ describe('Power Strike and In the Zone', () => {
     ]);
     battle.perform(w, 'in_the_zone', w);
     expect(w.ap).toBe(1);
+    expect([battle.apCost(w, SKILLS.basic_attack), battle.freeAttack(w, SKILLS.basic_attack)]).toEqual([2, null]); // not yet
     battle.endPhase();
     battle.endPhase();
     expect(battle.apCost(w, SKILLS.basic_attack)).toBe(0);

@@ -1,5 +1,5 @@
 // The Skill Data tab's layout, shared by the exporter (export.sim.ts) and the importer (import.sim.ts).
-import { CONTENT, STATUSES, hasTag, skillEffect, tagNames, type GameContent } from '../../src/data/content';
+import { CONTENT, STATUSES, hasTag, skillEffect, strengthText, tagNames, type GameContent } from '../../src/data/content';
 import type { SkillDef } from '../../src/data/types';
 
 /** Skill Data columns, in order. The sheet is a reference; import.sim.ts reads some columns back only when asked to. */
@@ -16,7 +16,7 @@ export const r3 = (n: number) => Math.round(n * 1000) / 1000;
 
 export function statusApplied(s: SkillDef): string {
   const out: string[] = [];
-  for (const a of s.applyStatus ?? []) out.push(`${STATUSES[a.status].name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''}${STATUSES[a.status].decay ? '' : ` (${turns(a.turns)})`}`);
+  for (const a of s.applyStatus ?? []) out.push(`${STATUSES[a.status].name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''}${STATUSES[a.status].decay ? '' : ` (${strengthText(a)}${turns(a.turns)})`}`);
   for (const a of s.selfStatus ?? []) out.push(`Self: ${STATUSES[a.status].name} (${turns(a.turns)})`);
   if (s.selfStatusPerUnitHit) out.push(`Self: ${STATUSES[s.selfStatusPerUnitHit.status].name} (1 stack per unit hit, ${turns(s.selfStatusPerUnitHit.turns)})`);
   if (s.toggleStatus) out.push(`Self: ${STATUSES[s.toggleStatus].name} (${STATUSES[s.toggleStatus].thisTurnOnly ? 'this turn' : 'until switched off'})`);
@@ -40,7 +40,8 @@ function range(s: SkillDef): string | number {
   if (s.target === 'move' || hasTag(s, 'movement') || (s.charge && (hasTag(s, 'leap') || s.rangeScale !== undefined))) {
     return s.rangeScale !== undefined ? `${Math.round(s.rangeScale * 100)}% Movement` : 'Movement';
   }
-  if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return `Weapon${s.weaponRangeBonus ? ` ${s.weaponRangeBonus > 0 ? '+' : ''}${s.weaponRangeBonus}` : ''}`;
+  if (s.dash !== undefined) return `Dash ${s.dash}`;
+  if (s.weaponRange !== undefined || s.basicAttack !== undefined || s.target === 'cone') return `Weapon${s.weaponRangeBonus ? ` ${s.weaponRangeBonus > 0 ? '+' : ''}${s.weaponRangeBonus}` : ''}${s.maxRange ? ` (max ${s.maxRange})` : ''}`;
   return s.range;
 }
 

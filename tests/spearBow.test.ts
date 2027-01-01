@@ -6,7 +6,7 @@ import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
 import { bestAction, planTurn, runAiTurn } from '../src/game/ai';
 import { Battle, hitKind, makeUnit, type Team, type Unit } from '../src/game/battle';
-import { createCharacter, makeRng, skillBarLayout } from '../src/game/character';
+import { allSkills, createCharacter, makeRng, skillBarLayout } from '../src/game/character';
 import { setCover, type BattleMap, type Terrain } from '../src/game/grid';
 import { learnBlock, learnSkill } from '../src/game/skillTree';
 
@@ -40,10 +40,12 @@ const costs = (id: string) => [SKILLS[id].ap, SKILLS[id].mana, SKILLS[id].cooldo
 
 describe('Spear', () => {
   it('costs and choices', () => {
-    expect(['butt_strike', 'spear_set_spear', 'hook', 'impale'].map(costs)).toEqual([[1, 20, 3, 3], [2, 30, 2, 5], [1, 25, 3, 5], [3, 60, 4, 12]]);
+    expect(['butt_strike', 'spear_set_spear', 'hook', 'impale'].map(costs)).toEqual([[1, 20, 3, 3], [2, 30, 2, 5], [1, 25, 3, 5], [3, 60, 4, 7]]);
+    expect(costs('circle_swing_spear')).toEqual([2, 50, 4, 5]);
     const c = hero('spear');
+    expect(allSkills(c)).not.toContain('circle_swing_spear'); // no longer the spear's own
     expect(learnSkill(c, 'hook')).toBe(true);
-    expect(learnBlock(c, 'spear_set_spear')).toBeTruthy();
+    expect([learnBlock(c, 'spear_set_spear'), learnBlock(c, 'circle_swing_spear')].every(Boolean)).toBe(true);
   });
 
   it('Butt Strike: 40% on an adjacent enemy only, pushed a tile, and never engaged', () => {
@@ -77,6 +79,21 @@ describe('Spear', () => {
     const walk = battle.move(e, { x: 4, y: 3 });
     expect([walk.interrupted, at(e)]).toEqual([true, [6, 3]]);
     expect(e.hp).toBeLessThan(5000);
+  });
+
+  it('Set Spear: 20% more for each tile the enemy has come', () => {
+    // It reaches 2 tiles, so it strikes on the first tile the enemy comes onto within those.
+    for (const [from, walked] of [[5, 1], [7, 2], [8, 3]]) {
+      const { battle, units: [u, e] } = setup([[hero('spear', ['spear_set_spear']), 'player', 3, 3], [hero('mace'), 'enemy', from, 3]]);
+      battle.perform(u, 'spear_set_spear', { x: 4, y: 3 });
+      battle.endPhase();
+      const want = battle.hitDamage(u, e, { pAtk: 1 + 0.2 * walked });
+      const path = Array.from({ length: from - 4 }, (_, i) => ({ x: from - 1 - i, y: 3 }));
+      expect(battle.overwatchDanger(e, path), `from ${from}`).toBe(want); // what the AI weighs
+      battle.move(e, { x: 4, y: 3 });
+      expect(5000 - e.hp, `from ${from}`).toBe(want);
+    }
+    expect(skillStatText(SKILLS.spear_set_spear)).toContain('takes your basic attack (+20% for each tile it has moved), is stopped and');
   });
 
   it('Hook: 40% at up to 3 tiles, and pulls the enemy next to you from any angle', () => {
@@ -135,9 +152,9 @@ describe('Spear', () => {
     expect(busy.units[2].hp).toBe(5000);
   });
 
-  it('Impale: 220% from 2 tiles, and the target can\'t move on its next turn', () => {
+  it('Impale: 200% from 2 tiles, and the target can\'t move on its next turn', () => {
     const { battle, units: [u, e] } = setup([[hero('spear', ['impale']), 'player', 3, 3], [hero('mace'), 'enemy', 5, 3]]);
-    const want = battle.hitDamage(u, e, { pAtk: 2.2 });
+    const want = battle.hitDamage(u, e, { pAtk: 2 });
     battle.perform(u, 'impale', e);
     expect([5000 - e.hp, u.ap, u.engagedWith]).toEqual([want, 0, null]);
     expect(has(e, 'pinned')).toBeDefined();
@@ -147,6 +164,23 @@ describe('Spear', () => {
     expect(has(e, 'pinned')).toBeUndefined();
     battle.endPhase();
     expect([e.ap, battle.canMove(e)]).toEqual([3, true]);
+  });
+
+  it('Impale goes through both tiles in front, whichever of them is aimed at, and pins who stands there, allies too', () => {
+    for (const aim of [{ x: 4, y: 3 }, { x: 5, y: 3 }]) {
+      const { battle, units: [u, a, ally, beyond] } = setup([[hero('spear', ['impale']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 3], [hero('mace'), 'player', 5, 3], [hero('mace'), 'enemy', 6, 3]]);
+      const events = battle.perform(u, 'impale', aim);
+      expect(new Set(hits(events))).toEqual(new Set([a.uid, ally.uid]));
+      expect([a, ally, beyond].map((x) => !!has(x, 'pinned'))).toEqual([true, true, false]);
+      expect([u.engagedWith, a.engagedWith]).toEqual([a.uid, u.uid]); // next to you, like any blow of the spear's
+    }
+    // Cornerwise too, and at your opponent with someone behind it.
+    const { battle, units: [u, a, b] } = setup([[hero('spear', ['impale']), 'player', 3, 3], [hero('mace'), 'enemy', 4, 4], [hero('mace'), 'enemy', 5, 5]]);
+    lock(u, a);
+    expect(battle.canAim(u, SKILLS.impale, a)).toBe(true);
+    expect(battle.canAim(u, SKILLS.impale, { x: 2, y: 3 })).toBe(false);
+    battle.perform(u, 'impale', a);
+    expect([a.hp < 5000, b.hp < 5000]).toEqual([true, true]);
   });
 
   it('the AI pushes its opponent off and strikes it from where it stands', () => {
@@ -161,7 +195,7 @@ describe('Spear', () => {
 
 describe('Bow', () => {
   it('costs and choices', () => {
-    expect(['snap_shot', 'scatter', 'piercing_shot'].map(costs)).toEqual([[1, 20, 2, 3], [2, 40, 3, 5], [2, 40, 3, 5]]);
+    expect(['snap_shot', 'aim', 'scatter', 'piercing_shot'].map(costs)).toEqual([[1, 20, 2, 3], [1, 20, 2, 3], [2, 40, 3, 5], [2, 40, 3, 5]]);
     const c = hero('bow');
     expect([learnSkill(c, 'scatter'), learnSkill(c, 'steady')]).toEqual([true, true]);
     expect([learnBlock(c, 'piercing_shot'), learnBlock(c, 'light_feet')].every(Boolean)).toBe(true);
@@ -179,20 +213,47 @@ describe('Bow', () => {
     expect(kinds()).toEqual(['blow', 'blow']);
   });
 
-  it('Snap Shot: a 60% shot for 1 AP', () => {
-    const { battle, units: [u, e] } = setup([[hero('bow', ['snap_shot']), 'player', 3, 3], [hero('mace'), 'enemy', 7, 3]]);
+  it('Snap Shot: a 60% shot for 1 AP, at up to 3 tiles', () => {
+    const { battle, units: [u, e, far] } = setup([[hero('bow', ['snap_shot', 'steady']), 'player', 3, 3], [hero('mace'), 'enemy', 6, 3], [hero('mace'), 'enemy', 3, 7]], openMap(10, 9));
+    expect([battle.skillRange(u, SKILLS.snap_shot), battle.canAim(u, SKILLS.snap_shot, far), battle.canAim(u, SKILLS.bow_attack, far)]).toEqual([3, false, true]);
+    u.weaponMode = 1;
+    expect(battle.skillRange(u, SKILLS.snap_shot)).toBe(3);
+    u.weaponMode = 0;
     const want = battle.hitDamage(u, e, { pAtk: 0.8 * 0.6 }, 'shot');
     battle.perform(u, 'snap_shot', e);
     expect([5000 - e.hp, u.ap, u.moved]).toEqual([want, 2, true]);
   });
 
-  it('Scatter: 85% to the target and the two nearest others it could shoot', () => {
+  it('Aim: the next attack reaches a tile further and ignores 25% of the Armor, then it is gone', () => {
+    const { battle, units: [u, e] } = setup([[hero('bow', ['aim', 'double_strike', 'piercing_shot']), 'player', 1, 3], [hero('mace'), 'enemy', 7, 3]]);
+    const range = battle.skillRange(u, SKILLS.bow_attack);
+    expect(battle.canAim(u, SKILLS.bow_attack, e)).toBe(false);
+    battle.perform(u, 'aim', u);
+    expect([u.ap, battle.skillRange(u, SKILLS.bow_attack), battle.skillRange(u, SKILLS.piercing_shot)]).toEqual([2, range + 1, 6]);
+    const plain = battle.hitDamage(u, e, { pAtk: 0.8 }, 'shot');
+    const want = battle.hitDamage(u, e, { pAtk: 0.8, pen: 25 }, 'shot');
+    expect(want).toBeGreaterThan(plain);
+    expect(battle.previewHits(u, battle.basicAttack(u), e)).toEqual([want]);
+    battle.perform(u, 'bow_attack', e);
+    expect([5000 - e.hp, has(u, 'aiming'), battle.skillRange(u, SKILLS.bow_attack)]).toEqual([want, undefined, range]);
+    // Unused, it's lost with the turn; with Overwatch, it goes into the watch.
+    const watch = setup([[hero('bow', ['aim']), 'player', 1, 3], [hero('mace'), 'enemy', 8, 3]]);
+    const [w, foe] = watch.units;
+    watch.battle.perform(w, 'aim', w);
+    watch.battle.perform(w, 'overwatch', { x: 2, y: 3 });
+    expect([has(w, 'aiming'), w.overwatch!.tiles.has('7,3')]).toEqual([undefined, true]);
+    watch.battle.endPhase();
+    watch.battle.move(foe, { x: 7, y: 3 });
+    expect(5000 - foe.hp).toBe(watch.battle.hitDamage(w, foe, { pAtk: 0.8, pen: 25 }, 'shot'));
+  });
+
+  it('Scatter: 75% to the target and the two nearest others it could shoot', () => {
     const map = openMap();
     map.tiles[1][3] = 'rock';
     const { battle, units: [u, far, near, mid, last, hidden] } = setup([
       [hero('bow', ['scatter']), 'player', 3, 3], [hero('mace'), 'enemy', 8, 3], [hero('mace'), 'enemy', 5, 3], [hero('mace'), 'enemy', 6, 4], [hero('mace'), 'enemy', 7, 5], [hero('mace'), 'enemy', 3, 0],
     ], map);
-    const want = battle.hitDamage(u, far, { pAtk: 0.8 * 0.85 }, 'shot');
+    const want = battle.hitDamage(u, far, { pAtk: 0.8 * 0.75 }, 'shot');
     const events = battle.perform(u, 'scatter', far);
     expect(new Set(hits(events))).toEqual(new Set([far.uid, near.uid, mid.uid]));
     expect([far, near, mid, last, hidden].map((x) => 5000 - x.hp)).toEqual([want, want, want, 0, 0]);
@@ -235,7 +296,7 @@ describe('Bow', () => {
     battle.move(u, { x: 3, y: 3 });
     expect([u.ap, u.moved, at(u)]).toEqual([0, true, [3, 3]]);
     // Spending the last AP on a shot leaves nothing to move with.
-    const all = setup([[hero('bow', ['snap_shot', 'light_feet']), 'player', 5, 3], [hero('mace'), 'enemy', 9, 3]]);
+    const all = setup([[hero('bow', ['snap_shot', 'light_feet']), 'player', 5, 3], [hero('mace'), 'enemy', 8, 3]]);
     all.battle.perform(all.units[0], 'snap_shot', all.units[1]);
     expect([all.units[0].ap, all.units[0].moved]).toEqual([2, false]);
     all.battle.perform(all.units[0], 'bow_attack', all.units[1]);
@@ -271,7 +332,7 @@ describe('Bow', () => {
   it('Steady: +1 range and no cover against its shots, until it moves', () => {
     const { battle, units: [u, e] } = setup([[hero('bow', ['snap_shot', 'steady']), 'player', 3, 3], [hero('mace'), 'enemy', 9, 3]]);
     const range = (id: string) => battle.skillRange(u, SKILLS[id]);
-    expect([range('bow_attack'), range('snap_shot'), range('overwatch')]).toEqual([6, 6, 6]);
+    expect([range('bow_attack'), range('snap_shot'), range('overwatch')]).toEqual([6, 3, 6]);
     expect(battle.canAim(u, SKILLS.bow_attack, e)).toBe(true);
     expect(battle.canAim(u, SKILLS.bow_attack, { x: 9, y: 3 }, { x: 4, y: 3 })).toBe(true); // 5 tiles, from a tile it would walk to
     expect(battle.canAim(u, SKILLS.bow_attack, e, { x: 3, y: 2 })).toBe(false); // over 6, and it would have moved

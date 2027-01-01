@@ -3,7 +3,7 @@ import { prizeText } from '../ui/questCard';
 import { blessingBonus } from '../game/church';
 import { isGameOver, needsLeader } from '../game/leader';
 import { enemyBoost } from '../game/campaign';
-import { SKILLS, STATUSES, hasTag, isSupport, skillStatText } from '../data/content';
+import { SKILLS, STATUSES, hasTag, isSupport, skillStatText, strengthText } from '../data/content';
 import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data/types';
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
@@ -148,11 +148,8 @@ function groundNews(change: GroundChange, what: string, n: number): { log: strin
   }
 }
 
-/** What a status stronger than usual does (Deep Dents' Corrode): " -40% Def". '' for the rest, which do what the Guide says. */
-function deepText(s: Status): string {
-  if (!s.strength || s.strength === 1) return '';
-  return Object.entries(STATUSES[s.id]?.statPct ?? {}).map(([k, v]) => ` ${(v ?? 0) > 0 ? '+' : ''}${Math.round((v ?? 0) * s.strength! * 100)}% ${STAT_INFO[k as StatKey].short}`).join(',');
-}
+/** What a status stronger than usual does (Sunder's Sundered): " -40% Armor". '' for the rest, which do what the Guide says. */
+const deepText = (s: Status): string => strengthText({ status: s.id, strength: s.strength }).replace(/^(.+), $/, ' $1');
 
 /** The unit on `tile` if the party can see it. */
 function shownTarget(b: Battle, tile: Point): Unit | undefined {
@@ -1588,6 +1585,11 @@ export class BattleScene extends Phaser.Scene {
           B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, SLOT_W - 8, 15, 0x000000, 0.8));
           B.add(text(this, x + SLOT_W / 2, y + 38, 'Empty', { fontSize: '11px', color: '#ffb0a0', fontStyle: 'bold' }).setOrigin(0.5));
         }
+        // Gone with the dagger it threw (Dagger Throw, Quick Attack).
+        if (b.isThrown(u, id!)) {
+          B.add(this.add.rectangle(x + SLOT_W / 2, y + 38, SLOT_W - 8, 15, 0x000000, 0.8));
+          B.add(text(this, x + SLOT_W / 2, y + 38, 'Thrown', { fontSize: '11px', color: '#ffb0a0', fontStyle: 'bold' }).setOrigin(0.5));
+        }
         // AP along the bottom as icons, mana in blue at the bottom right: what it costs this unit now
         // (Quick Cast and In the Zone lower it).
         const cost = b.apCost(u, s);
@@ -1641,7 +1643,7 @@ export class BattleScene extends Phaser.Scene {
     const usable = interactive && this.canPick(u, id);
     const why = !interactive || usable ? '' : u.bonusMove && !b.canPay(u, raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
       : s.target === 'move' && !u.moved ? '\nSpend your movement AP first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
-    const load = u.empty?.includes(id) ? '\nEmpty: Reload to shoot again.' : s.loads && !u.empty?.includes(s.loads) ? `\n${SKILLS[s.loads].name} is loaded already.` : '';
+    const load = b.isThrown(u, id) ? '\nThe dagger has been thrown: not again this battle.' : u.empty?.includes(id) ? '\nEmpty: Reload to shoot again.' : s.loads && !u.empty?.includes(s.loads) ? `\n${SKILLS[s.loads].name} is loaded already.` : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
     const left = b.usesLeft(u, id);
     const uses = left === undefined ? '' : left === 0 ? '\nNo uses left this battle.' : `\n${left} of ${raw.uses} uses left this battle.`;
@@ -1765,7 +1767,7 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * A unit's battle stats for the icon grid, always in the same slots: HP, MP, Move / P.Atk, M.Atk, Vision (with fog
-   * of war) / Def, Res. Stats raised by statuses or terrain are green, lowered ones red. While a move is
+   * of war) / Armor, Res. Stats raised by statuses or terrain are green, lowered ones red. While a move is
    * previewed, they're what it would make of them (Spacing). `tips`: hovering a cell explains the stat in the info box.
    */
   private statCells(u: Unit, tips: boolean): (StatCell | null)[] {
@@ -1798,7 +1800,7 @@ export class BattleScene extends Phaser.Scene {
     const magical = penText(s, 'magical');
     if (!physical && !magical) return null;
     const both = penLine(s, '\n');
-    const tip = `${both}\nPenetration: your damage of that type ignores this much Defense (the percent first, then the flat amount; never below 0 Defense).`;
+    const tip = `${both}\nPenetration: your damage of that type ignores this much Armor (the percent first, then the flat amount; never below 0 Armor).`;
     return { stat: physical ? 'pPen' : 'mPen', value: (physical || magical).replace(/^[PM]\.Pen: /, ''), onHover: tips ? () => this.showInfo(tip) : undefined };
   }
 
@@ -2409,7 +2411,7 @@ export class BattleScene extends Phaser.Scene {
     }
     for (const z of b.zonesAt(tile)) {
       if (z.def.delayed) {
-        const part = b.zoneHitPart(z.def, tile, z.center, z.manaSpent);
+        const part = b.zoneHitPart(z.def, tile, z.center, z.manaSpent, z.pen);
         const hit = part ? b.hitDamage(b.unit(z.casterUid), shownTarget(b, tile) ?? b.unit(z.casterUid), part) : 0;
         const whose = z.team === 'player' ? 'Your' : "the Enemy's";
         info = `${z.name}: Lands at the Start of ${whose} Next Turn (~${hit} dmg to Anyone Standing Here)\n${info}`;
@@ -2462,7 +2464,7 @@ export class BattleScene extends Phaser.Scene {
       if (s.allMana) lines.push(`→ Spends All Your Mana (${spent} MP)`);
       for (const p of b.areaTiles(u, s, tile, from)) {
         const t = shownTarget(b, p);
-        const part = b.zoneHitPart(z, p, tile, spent);
+        const part = b.zoneHitPart(z, p, tile, spent, b.nextPen(u));
         if (!t || t === u || !part) continue;
         lines.push(`→ ${t.character.name}${t.team === u.team ? ' (ALLY!)' : ''}: ~${b.hitDamage(u, t, part)} dmg If It's Still There`);
       }
@@ -2475,7 +2477,7 @@ export class BattleScene extends Phaser.Scene {
         for (const p of b.areaTiles(u, s, tile, from)) {
           const t = shownTarget(b, p);
           if (!t || (z.affects === 'enemy' && t.team === u.team)) continue;
-          const part = b.zoneHitPart(z, p, tile);
+          const part = b.zoneHitPart(z, p, tile, 0, b.nextPen(u));
           const dmg = part ? `~${z.castHits * b.hitDamage(u, t, part)} dmg` : '';
           const st = z.applyStatus.map((a) => STATUSES[a.status].name).join(', ');
           lines.push(`→ ${t.character.name}${t.team === u.team ? ' (ALLY!)' : ''}: ${[dmg, st].filter(Boolean).join(', ')}`);
@@ -2508,7 +2510,7 @@ export class BattleScene extends Phaser.Scene {
       const who = `${t.character.name}${t.team === u.team && s.hits ? ' (ALLY!)' : ''}`;
       let left = t.hp + b.shieldOf(t);
       if (s.hits?.length) {
-        const hits = b.previewHits(u, s, t);
+        const hits = b.previewHits(u, b.asDashed(u, s, tile, from), t);
         const total = hits.reduce((a, c) => a + c, 0);
         left -= total;
         const kills = left <= 0;
@@ -2527,7 +2529,7 @@ export class BattleScene extends Phaser.Scene {
       const surge = b.surgeOn(u, s, t);
       if (surge) lines.push(`→ ${who}: ${[surge.status ? `+${STATUSES[surge.status.status].statMods?.movement ?? 0} Movement` : '', surge.shield ? `+${surge.shield} Shield` : ''].filter(Boolean).join(', ')} (${surge.name})`);
       if (s.cleanse) lines.push(`→ ${who}: Cleanse ${t.statuses.filter((x) => x.debuff).length} Debuff(s)`);
-      const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff && (!a.ifStatus || t.statuses.some((x) => x.id === a.ifStatus))).map((a) => STATUSES[a.status].name);
+      const debuffs = (s.applyStatus ?? []).filter((a) => STATUSES[a.status]?.debuff && (!a.ifStatus || t.statuses.some((x) => x.id === a.ifStatus))).map((a) => `${STATUSES[a.status].name}${deepText({ id: a.status, strength: a.strength } as Status)}`);
       if (debuffs.length) lines.push(`   ${debuffs.join(', ')}: ${b.resistChance(t, u, true)}% Chance ${t.character.name} Resists`);
       if (s.knockback && t !== u && left > 0) lines.push(`   ${this.throwText(t, dirTo(at, t), s.knockback, u, at, left)}`);
       if (s.knockback && t.uid === u.engagedWith && left > 0 && b.pushEnd(t, dirTo(at, t), s.knockback, u, at).path.length) {
@@ -2553,7 +2555,7 @@ export class BattleScene extends Phaser.Scene {
     if (s.selfStatusPerUnitHit) {
       const n = targets.filter((t) => t !== u).length;
       const pct = Math.round((STATUSES[s.selfStatusPerUnitHit.status].statPct?.defense ?? 0) * 100 * n);
-      if (n) lines.push(`→ You: +${pct}% Def (${STATUSES[s.selfStatusPerUnitHit.status].name} x${n}, 1 Turn)`);
+      if (n) lines.push(`→ You: +${pct}% Armor (${STATUSES[s.selfStatusPerUnitHit.status].name} x${n}, 1 Turn)`);
     }
     return lines.join('\n');
   }

@@ -320,13 +320,12 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Experience', 'Skill Trees',
     `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each weapon has a tree of its own (see Weapon Skills). Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
     + `A skill another learned skill needs can't be unlearned until that one is.`);
-  // "Double Strike, Execute or Shield Slam".
+  // "Double Strike, Execute or Lunge".
   const taught = (t: WeaponTreeDef) => t.skills.filter((id) => !t.choices.some((g) => g.indexOf(id) > 0))
     .map((id) => (t.choices.find((g) => g.includes(id)) ?? [id]).map((x) => SKILLS[x].name).join(' or ')).join(', ');
   add('Experience', 'Weapon Skills',
     `Each weapon teaches skills of its own (the Weapon tab in Skills), for a skill point a rank like the other trees:\n${Object.values(WEAPON_TREES).map((t) => `• ${WEAPONS[t!.weapon].name}: ${taught(t!)}`).join('\n')}\n\n`
-    + `Taking up another weapon unlearns what only the old one teaches and gives its points back. Take the old one up again and what you knew is learned again, if there are points for it. A better one of the same weapon, or another off hand, changes nothing.\n\n`
-    + `Shield Slam takes a shield, to learn and to use.`);
+    + `Taking up another weapon unlearns what only the old one teaches and gives its points back. Take the old one up again and what you knew is learned again, if there are points for it. A better one of the same weapon, or another off hand, changes nothing.`);
   const masteries = Object.values(WEAPON_TREES).flatMap((t) => t!.skills.filter((id) => hasTag(SKILLS[id], 'mastery')).map((id) => `• ${SKILLS[id].name} (${WEAPONS[t!.weapon].name}): ${SKILLS[id].description}`));
   add('Experience', 'Masteries',
     `A mastery is a passive in a weapon's tree. It costs a skill point like any skill, but takes no passive slot.\n\n${masteries.join('\n')}`);
@@ -368,13 +367,13 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
     `Every adventurer has a weapon, body armor and, beside a one-handed weapon, an off hand (see Off Hands). Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
-    + `• Weapons set the Basic Attack's range. Two-handed ones add a skill: Circle Swing (Greatsword, Spear), Switch Mode (Bow) or Magic Bolt (Staff). One-handed weapons (Sword, Mace, Dagger) leave that to the off hand.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
+    + `• Weapons set the Basic Attack's range. The Greatsword adds Circle Swing and the Bow Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: the heavier, the more, but it cuts max mana.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
   add('Party', 'Off Hands',
     `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`
-    + `• Shield: the enemy you're engaged with deals less damage to you, and shields side by side raise each other's Defense. It's also what Shield Slam takes (see Weapon Skills).\n`
-    + `• Off-Hand Dagger: Quick Attack, a stab for 1 AP.\n`
-    + `• Hand Bow: a shot for 1 AP. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
+    + `• Shield: Block takes ${pct(SKILLS.block.block!)} off the damage from the enemy you're engaged with or, while you aren't engaged, off attacks made from 2 or more tiles away. Shield Slam hits harder the more Armor you have.\n`
+    + `• Off-Hand Dagger: Quick Attack is a stab for 1 AP. Dagger Throw throws the dagger for a full hit, and then neither can be used again that battle.\n`
+    + `• Hand Bow: a shot that counts as a basic attack. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
     + `A weapon that takes both hands leaves no room for an off hand: putting one on takes the off hand off (yours goes to the stash, anyone else sells theirs).`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
@@ -530,7 +529,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Fog of War',
     `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks, walls, trees, buildings and higher ground block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
     + `• You can't aim at a unit you can't see, but area attacks and zones still hit it.\n• Overwatch only fires on units its side can see.\n• Walking into an unseen enemy stops you in front of it.\n• The battle log shows units you can't see as ???.\n• Enemies play by the same rules: they go where they last saw you, and each turn they learn where your units stood at the start of your last turn (not Stealthed ones).\n\n`
-    + `Revelation (Cleric) reveals every enemy within 15 tiles for a turn.`);
+    + `Revelation (Holy) reveals every enemy within 15 tiles for a turn.`);
   add('Battle', 'Patrols',
     `On Subjugation, Collect Resources, Explore, Bounty Hunt and Treasure Hunt quests the enemies don't know you're there at first: they wander slowly (at ${WANDER_PACE * 100}% of their Movement), all but in Collect Resources in a few loose patrols, until they're alerted (see Alarms).\n\n`
     + `A careful party can strike from where it isn't seen, and pick off one patrol before the next arrives.`);
@@ -549,9 +548,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Cooldowns',
     `Cooldowns count from the turn a skill is used. A cooldown of 1 means the skill can't be used again that turn, but it's ready on your next turn; a cooldown of 2 means it skips your next turn and is ready the turn after.`);
   add('Battle', 'Limited Uses',
-    `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
+    `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times, Meditate ${SKILLS.meditate.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
   add('Battle', 'Mana',
-    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
+    `Mana is spent by skills and doesn't come back during a battle, except by Meditate (Staff) and the Mana Core passive. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
   add('Battle', 'Bleeding Out',
     `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die.\n\n`
     + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. They keep bleeding once no enemy is left: the battle goes on, with no enemy turns, until you've stabilized them. Leave Now ends it early, but anyone still bleeding dies.\n\n`
@@ -560,14 +559,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Percentages on the same stat combine in a set order, whatever they come from:\n\n`
     + `• Bonuses add up and apply first: +25% and +25% make +50%.\n• Then each penalty takes its share of what's left: −25% and −25% leave 56%.\n\n`
     + `So +50% and −25% together make +12.5%.`);
-  add('Battle', 'Defense Stat',
-    `Every attack hits. Defense reduces the damage taken: each point of Defense is +1% effective health.`);
+  add('Battle', 'Armor',
+    `Every attack hits. Armor reduces the damage taken: each point of Armor is +1% effective health.`);
   add('Battle', 'Resist',
     `Resist shrugs off debuffs: each point is +1% effective resistance. A resisted debuff doesn't apply, but the hit's damage still lands. A skill that adds several stacks (Ignite, Freeze) rolls for each stack on its own.`);
   add('Battle', 'Penetration',
-    `P.Pen and M.Pen (from gear and some skills) make the target's Defense count for less against your Physical or Magical damage: the percent first, then the flat amount.\n\n`
-    + `Percents from different sources don't simply add up: each takes its share of the Defense the others left.\n\n`
-    + `Penetration never takes Defense below 0.`);
+    `P.Pen and M.Pen (from gear and some skills) make the target's Armor count for less against your Physical or Magical damage: the percent first, then the flat amount.\n\n`
+    + `Percents from different sources don't simply add up: each takes its share of the Armor the others left.\n\n`
+    + `Penetration never takes Armor below 0.`);
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can only move around your opponent (see Circling), and only attack them, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
@@ -583,7 +582,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• It gets a unit out of a crowd, or makes room for a friend (see Spacing).\n• It turns the opponent's back toward your allies, for Backstab.\n• Enemies circle too.\n• The free move from Hit and Run circles too. Dash and Movement skills still need you to break away first.`);
   const crash = STAT_CONFIG.collision.maxHealth;
   add('Battle', 'Collisions',
-    `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Defense reduces it, and shields absorb it.\n\n`
+    `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Armor reduces it, and shields absorb it.\n\n`
     + `• Anything solid, cover, a ledge above, deep water and other units all count. Only the thrown unit is hurt.\n• Off a ledge it falls: that hurts like one tile left, and it stays where it lands.\n• The edge of the map just stops it.\n\n`
     + `The skill's preview shows how far the unit would go and what it would hit.`);
   add('Battle', 'Threats',
@@ -630,7 +629,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Bloodlust: heal 10% of your max Health after each kill.\n`
     + `• Serial: an extra basic attack after each kill on your turn, each one weaker than the last (80%, 60%, 40%, 20%).\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
-    + `• Iron Will: half the injury after a battle; more Defense the more Health you're missing.`);
+    + `• Iron Will: half the injury after a battle; more Armor the more Health you're missing.`);
   add('Battle', 'Magic Passives',
     `Passives for spellcasters (see Passives for how they work):\n\n`
     + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`

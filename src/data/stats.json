@@ -2,7 +2,7 @@
   "_readme": "Unit stat tuning. Edit numbers here; the game picks them up on the next build (npm run dev hot-reloads). Keys starting with _ are comments and are ignored.",
 
   "base": {
-    "_comment": "Stats every Adventurer (and enemy) has at level 1. Equipment then adds its base stats and multiplies the total (see equipment.json). pPen / mPen: flat Defense ignored by Physical / Magical damage; pPenPct / mPenPct: percent ignored (whole percents, 50 = 50%), applied before the flat part.",
+    "_comment": "Stats every Adventurer (and enemy) has at level 1. Equipment then adds its base stats and multiplies the total (see equipment.json). pPen / mPen: flat Armor ignored by Physical / Magical damage; pPenPct / mPenPct: percent ignored (whole percents, 50 = 50%), applied before the flat part.",
     "health": 500,
     "mana": 200,
     "pAtk": 100,
@@ -43,7 +43,7 @@
   "_xpPerLevel": "XP needed to go from level L to L + 1: a x L^2 + b x L + c, rounded, so 120 at level 1, 150 at level 2, 750 at level 10, 3600 at level 25 (c sets how slow the first levels are, and barely matters late). Quests give XP as set in guild.json xp; Quick Battle gives exactly one level's worth per win.",
 
   "defenseScale": 100,
-  "_defenseScale": "Damage taken is multiplied by defenseScale / (defenseScale + Defense). With 100: 100 Defense = 2x effective health, 200 = 3x. Negative Defense increases damage taken. Resist uses the same scale: the chance to shrug off a debuff is Resist / (defenseScale + Resist), so 50 Resist = 33%, 100 = 50%.",
+  "_defenseScale": "Damage taken is multiplied by defenseScale / (defenseScale + Armor). With 100: 100 Armor = 2x effective health, 200 = 3x. Negative Armor increases damage taken. Resist uses the same scale: the chance to shrug off a debuff is Resist / (defenseScale + Resist), so 50 Resist = 33%, 100 = 50%.",
 
   "injury": {
     "_comment": "Injury: in battle a unit loses up to movementLoss of its Movement as its HP runs out: movementLoss x (the share of its HP it's missing)^exponent. With 0.5 and 2 it's 3% slower at 75% HP, 12.5% at half, 28% at a quarter and 50% with next to none left; an exponent of 1 would be a straight line. Healing gives it back. Movement-scaled skills (Charge) shorten with it. Not to be confused with a member's Health after a battle (guild.json condition).",
@@ -98,7 +98,7 @@
   },
 
   "collision": {
-    "_comment": "A unit thrown (knockback, a push) into another unit or something it can't enter takes this share of its max Health for each tile of the throw that was left (0.05 = 5%), as Physical damage: reduced by Defense, absorbed by shields. The map's edge just stops it. 0 switches it off.",
+    "_comment": "A unit thrown (knockback, a push) into another unit or something it can't enter takes this share of its max Health for each tile of the throw that was left (0.05 = 5%), as Physical damage: reduced by Armor, absorbed by shields. The map's edge just stops it. 0 switches it off.",
     "maxHealth": 0.05
   },
 

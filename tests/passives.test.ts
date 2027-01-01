@@ -430,7 +430,7 @@ describe('skill adjustments', () => {
   it('Arcane Flux: 100% M.Atk, then bounces to the nearest other enemy within 2 tiles, 20% less of the full hit each time, until none', () => {
     expect(SKILLS.arcane_flux).toMatchObject({ ap: 2, mana: 60, cooldown: 3, level: 4, range: 5, hits: [{ mAtk: 1 }] });
     expect(bounceScales(0.2)).toEqual([0.8, 0.6, 0.4, 0.2]);
-    expect(SKILL_TREES.find((t) => t.id === 'arcanist')!.skills).toEqual(expect.arrayContaining(['arcane_flux', 'explosion_spell']));
+    expect(SKILL_TREES.find((t) => t.id === 'arcane')!.skills).toEqual(expect.arrayContaining(['arcane_flux', 'explosion_spell']));
     // A line of enemies 2 tiles apart: the first hit and 4 bounces; the 6th is never reached. One off to the side is too far.
     const { battle, units: [m, ...foes] } = setup([
       { c: hero('staff', [], 4, ['arcane_flux']), team: 'player', at: { x: 0, y: 3 } },

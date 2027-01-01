@@ -138,15 +138,14 @@ describe('stats and content files', () => {
     };
     const tree = (ts: { id: string; skills: string[] }[], id: string) => ts.find((t) => t.id === id)!;
 
-    it('Double Strike, Execute, Charge, Kick and Tough It Out ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
+    it('Double Strike, Power Strike, Charge, Kick and Tough It Out ranks; Blitz and Heroic Leap upgrade Charge at any rank, one or the other', () => {
       const ds = [SKILLS.double_strike, ...SKILLS.double_strike.higherRanks!];
-      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.5], 2, 20], [[1, 0.6], 2, 30], [[1, 0.7], 2, 40]]);
+      expect(ds.map((r) => [r.basicAttackDamage, r.cooldown, r.mana])).toEqual([[[1, 0.4], 2, 20], [[1, 0.6], 2, 30], [[1, 0.8], 2, 40]]);
       const ps = [SKILLS.power_strike, ...SKILLS.power_strike.higherRanks!];
-      expect(ps.map((r) => [r.basicAttackDamage, r.pierce, r.cooldown, r.mana])).toEqual([[[1.3], 0.8, 2, 20], [[1.4], 0.9, 2, 30], [[1.5], 1, 2, 40]]);
+      expect(ps.map((r) => [r.basicAttackDamage, r.pierce, r.cooldown, r.mana])).toEqual([[[1.2], 0.6, 2, 20], [[1.3], 0.65, 2, 30], [[1.4], 0.7, 2, 40]]);
       const ch = [SKILLS.charge, ...SKILLS.charge.higherRanks!];
       expect(ch.map((r) => [r.rangeScale, r.hits![0].pAtk, r.mana])).toEqual([[0.75, 0.8, 20], [1, 1, 30], [1.25, 1.2, 40]]);
-      const ex = [SKILLS.execute, ...SKILLS.execute.higherRanks!];
-      expect(ex.map((r) => [r.missingHpBonus!.max, r.mana])).toEqual([[2, 20], [2.5, 30]]);
+      expect([SKILLS.execute.maxRank, SKILLS.execute.missingHpBonus!.max, SKILLS.execute.mana]).toEqual([1, 2, 30]);
       const tio = [SKILLS.tough_it_out, ...SKILLS.tough_it_out.higherRanks!];
       expect(tio.map((r) => [r.shield!.maxHpPct, r.shield!.missingHpPct, r.mana])).toEqual([[0.1, 0.1, 30], [0.15, 0.15, 45]]);
       expect(SKILL_TREES.find((t) => t.id === 'infighter')!.skills).toContain('tough_it_out');
@@ -208,7 +207,7 @@ describe('stats and content files', () => {
   it('every weapon grants defined skills; formulas are generated from the data', () => {
     for (const w of Object.values(WEAPONS)) for (const s of w.skills) expect(SKILLS[s]).toBeDefined();
     expect(skillEffect(SKILLS.execute)).toBe("Basic attack, x1 to x2 damage by the target's missing Health (x2 at 25% Health or less)");
-    expect(skillEffect(SKILLS.double_strike)).toBe('Basic attack x2 (100%, then 50% damage)');
+    expect(skillEffect(SKILLS.double_strike)).toBe('Basic attack x2 (100%, then 40% damage)');
     expect(skillEffect(SKILLS.life_risking_strike)).toBe('250% P.Atk, +40% P.Pen, You: Exposed (1 turn), 100% P.Atk recoil if the target survives');
   });
 
@@ -229,10 +228,10 @@ describe('stats and content files', () => {
     expect(SKILLS.bow_attack.name).toBe('Basic Attack');
     expect(skillStats(SKILLS.engage)[0].value).toBe("Steals the target's engagement with someone else");
     expect(skillStats(SKILLS.bow_attack)[0].value).toBe("Attacks based on the bow's mode.");
-    expect(skillStats(SKILLS.protection)[0].value).toBe('Defense +25% M.Atk (3 turns)');
+    expect(skillStats(SKILLS.protection)[0].value).toBe('Armor +25% M.Atk (3 turns)');
     expect(skillStats(SKILLS.barrier)[0].value).toBe('Shield 80% M.Atk (1 turn)');
-    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Def\nTags: Weapon, Melee, Engage, Physical, Smashing\nAP: 2 AP\nMana: 30\nCooldown: 2 Turns');
-    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (60% damage)\nTags: Weapon\nAP: 1 AP\nMana: 15\nCooldown: 2 Turns');
+    expect(skillStatText(SKILLS.shield_slam)).toBe('Effect: 60% P.Atk + 120% Armor\nTags: Weapon, Melee, Engage, Physical, Smashing\nAP: 2 AP\nMana: 30\nCooldown: 2 Turns');
+    expect(skillStatText(SKILLS.quick_attack)).toBe('Effect: Basic attack (50% damage)\nTags: Weapon\nAP: 1 AP\nCooldown: 3 Turns');
   });
 });
 
@@ -369,7 +368,7 @@ describe('ranges, lines and tags', () => {
 
   it('single-target skills need a unit: empty tiles and Stealthed enemies are in range but not aimable', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
-      { c: hero('staff', ['charge']), team: 'player', at: { x: 0, y: 0 } },
+      { c: hero('staff', ['magic_bolt', 'charge']), team: 'player', at: { x: 0, y: 0 } },
       { c: hero(), team: 'enemy', at: { x: 3, y: 1 } },
     ]);
     // Still part of the range box...
@@ -412,15 +411,15 @@ describe('skills', () => {
     expect(e.hp).toBe(750 - 61); // 100 x 100/163
   });
 
-  it('double strike hits with the weapon basic attack twice (second at 50%), at the weapon range', () => {
+  it('double strike hits with the weapon basic attack twice (second at 40%), at the weapon range', () => {
     const { battle, units: [a, e] } = setup(openMap(), [
       { c: hero('sword', ['double_strike']), team: 'player', at: { x: 1, y: 1 } },
       { c: hero('bow'), team: 'enemy', at: { x: 2, y: 1 } },
     ]);
     const events = battle.perform(a, 'double_strike', { x: 2, y: 1 });
-    // Sword Slash on a level-1 bow user (Def 0): 100, then half of that: 50
-    expect(events.filter((ev) => ev.type === 'damage').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([100, 50]);
-    expect(e.hp).toBe(500 - 150);
+    // Sword Slash on a level-1 bow user (no Armor): 100, then 40% of that
+    expect(events.filter((ev) => ev.type === 'damage').map((ev) => ev.type === 'damage' && ev.amount)).toEqual([100, 40]);
+    expect(e.hp).toBe(500 - 140);
     // With a bow it reaches as far as the bow.
     const archer = setup(openMap(), [{ c: hero('bow', ['double_strike']), team: 'player', at: { x: 1, y: 1 } }]);
     expect(archer.battle.skillRange(archer.units[0], SKILLS.double_strike)).toBe(5);
@@ -1807,7 +1806,7 @@ describe('battles', () => {
   it('a move can only be undone until a teammate does something', () => {
     const make = () => setup(openMap(), [
       { c: hero(), team: 'player', at: { x: 1, y: 1 } },
-      { c: hero('staff', ['arcane_pulse']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('staff', ['arcane_pulse', 'magic_bolt']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero(), team: 'enemy', at: { x: 9, y: 6 } },
     ], NO_FOG); // (fog of war has its own undo rules: see skills.test.ts)
     // An ally moving locks it in (no stepping aside to let it through, then stepping back).
@@ -2232,9 +2231,9 @@ describe('skill bar', () => {
   });
 
   it('more than 10 skills (or a drop past page 1) adds pages', () => {
-    const c = hero('staff', ['arcane_bolt', 'arcane_pulse', 'arcane_shift', 'fireball', 'freeze', 'heal', 'cleanse']);
+    const c = hero('staff', ['magic_bolt', 'arcane_bolt', 'arcane_pulse', 'arcane_shift', 'fireball', 'freeze', 'heal', 'cleanse']);
     c.level = 7;
-    expect(skillBarLayout(c)).toHaveLength(20); // 2 weapon + 7 tree + 2 basic = 11
+    expect(skillBarLayout(c)).toHaveLength(20); // 1 weapon + 8 tree + 2 basic = 11
     const d = hero('bow');
     swapBarSlots(d, 1, 23);
     expect(skillBarLayout(d)).toHaveLength(30);
@@ -2508,9 +2507,9 @@ describe('bow modes and damage types', () => {
     expect(battle.modeName(a)).toBe('Indirect'); // the selected mode is kept
   });
 
-  it('hits are split into Physical (P.Atk, Def, missing HP) and Magical (M.Atk) damage', () => {
+  it('hits are split into Physical (P.Atk, Armor, missing HP) and Magical (M.Atk) damage', () => {
     const { battle, units: [m, e] } = setup(openMap(), [
-      { c: hero('staff', ['fireball']), team: 'player', at: { x: 1, y: 3 } },
+      { c: hero('staff', ['magic_bolt', 'fireball']), team: 'player', at: { x: 1, y: 3 } },
       { c: hero('sword'), team: 'enemy', at: { x: 3, y: 3 } },
     ]);
     const bolt = battle.perform(m, 'magic_bolt', { x: 3, y: 3 }).filter((ev) => ev.type === 'damage');
@@ -3052,7 +3051,7 @@ describe('new skills: Emergency Heal, Soul Ignition, Heroic Leap, Brutalize, Hit
   it('Quick Cleanse and Deep Cleanse replace Cleanse at Lv 4: 1 AP, or +100 Resist for 2 turns, both 30 mana', () => {
     for (const id of ['quick_cleanse', 'deep_cleanse']) {
       expect(SKILLS[id]).toMatchObject({ upgradeOf: 'cleanse', choice: 'cleanse_upgrade', level: 4, mana: 30, cleanse: true });
-      expect(SKILL_TREES.find((t) => t.id === 'cleric')!.skills).toContain(id);
+      expect(SKILL_TREES.find((t) => t.id === 'holy')!.skills).toContain(id);
     }
     expect(SKILLS.quick_cleanse.ap).toBe(1);
     expect(SKILLS.deep_cleanse.ap).toBe(2);

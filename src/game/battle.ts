@@ -10,7 +10,7 @@ import { GUILD } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { TraitId } from '../data/types';
 import { asKnown, revealTrait, traitMult, traitValueOf, traitsOf, traitsWith } from './traits';
-import { combinePenPct, gear, humanGearQuality, weaponOf } from './gear';
+import { combinePenPct, gear, humanGearQuality, offhandOf, weaponOf } from './gear';
 import { losFor, minRangeFor, rangeFor, type ReachContext } from './reach';
 import {
   DIRS, DIRS8, EPS, MOVEMENT_PER_TILE, TERRAIN, coneTiles, cornerInTheWay, coverAgainst, crossingCost, depthFrom, depthOf, dist, enterCost, fromSide, heightAt, teamSide, hasLineOfSight, inBounds, key,
@@ -32,7 +32,7 @@ export interface Status {
   /** Turns left; counts down at the start or end of the unit's own turn (see `tick`). */
   turns: number;
   tick: 'start' | 'end';
-  /** How many times as strong as listed it is (Deep Dents: a Corrode of 1.6). Missing = 1. */
+  /** How many times as strong as listed it is (Sunder's third rank: a Sundered of 1.6). Missing = 1. */
   strength?: number;
   /** Who applied it, for statuses tied to their source (Taunted: the one it must attack). */
   source?: string;
@@ -51,7 +51,12 @@ export interface Overwatch {
   how?: HitKind;
   /** Knocks the unit it fires on back this many tiles (Set Spear). */
   knockback?: number;
+  /** It hits this much harder for each tile the unit has moved on its way in (Set Spear: 0.2). */
+  perTile?: number;
 }
+
+/** What a watch hits someone with who has come `tiles` tiles. */
+const watchHits = (ow: Overwatch, tiles: number): DamagePart[] => scaleHits(ow.hits, 1 + (ow.perTile ?? 0) * tiles);
 
 /** Action points every unit gets each turn: one movement AP (always spent first) and two action AP. */
 export const AP_PER_TURN = 3;
@@ -108,6 +113,10 @@ export interface Unit {
   mp: number;
   /** Skills that have to be loaded and aren't (Hand Bow Shot, until a Reload). */
   empty?: string[];
+  /** It threw its off hand (Dagger Throw): none of that one's skills are left. */
+  thrown?: boolean;
+  /** The dash its basic attacks have for the rest of this turn, its free ones being used up (In the Zone). */
+  basicDash?: StatusDef['basicDash'];
   /** Something happened that can't be undone (free action, triggered overwatch, or a teammate acted since): no undo move. */
   locked: boolean;
   /** Where the unit stood when its turn began (for undoing a move). */
@@ -305,6 +314,8 @@ export interface Zone {
   center?: Point;
   /** Mana the skill spent (Explosion!'s hitPerMana). */
   manaSpent?: number;
+  /** Its hits ignore this % more Armor (cast with Focus). */
+  pen?: number;
 }
 
 export interface MoveResult {
@@ -358,7 +369,7 @@ const BOOSTED: StatKey[] = ['health', 'pAtk', 'mAtk', 'defense'];
 
 /**
  * A unit for battle. `blessing`: a church blessing's share added to every stat (0.06 = +6%), on top of any penalty.
- * `boost` raises Health, P.Atk, M.Atk and Defense by that share (enemies, for the campaign's Tactical Layer).
+ * `boost` raises Health, P.Atk, M.Atk and Armor by that share (enemies, for the campaign's Tactical Layer).
  */
 export function makeUnit(character: Character, team: Team, pos: Point, blessing = 0, boost = 0): Unit {
   const stats = deriveStats(character);
@@ -427,15 +438,15 @@ function initialMode(c: Character): number {
   return modes && c.weaponMode ? Math.max(0, modes.indexOf(c.weaponMode)) : 0;
 }
 
-/** Damage multiplier from Defense: each `defenseScale` points = +100% effective health. */
+/** Damage multiplier from Armor: each `defenseScale` points = +100% effective health. */
 export function defenseMultiplier(defense: number): number {
   const k = STAT_CONFIG.defenseScale;
   return defense >= 0 ? k / (k + defense) : 2 - k / (k - defense);
 }
 
 /**
- * Defense after penetration: percent first, then flat (100 Defense, 50% and 10 = 40). Penetration only
- * lowers Defense down to 0, and does nothing to Defense that is already 0 or less.
+ * Armor after penetration: percent first, then flat (100 Armor, 50% and 10 = 40). Penetration only
+ * lowers Armor down to 0, and does nothing to Armor that is already 0 or less.
  */
 export function penetrate(defense: number, pct: number, flat: number): number {
   if (defense <= 0) return defense;
@@ -474,14 +485,14 @@ const PROJECTILE_TAGS = ['projectile', 'indirect'];
 /** Does this skill's damage come from a projectile, straight or arcing? Undergrowth hides a unit from those. */
 export const isProjectile = (s: SkillDef) => PROJECTILE_TAGS.some((t) => hasTag(s, t));
 
-/** Chance (0-1) to shrug off a debuff: Resist / (defenseScale + Resist), the same curve as Defense. */
+/** Chance (0-1) to shrug off a debuff: Resist / (defenseScale + Resist), the same curve as Armor. */
 export function resistChance(resist: number, scale = STAT_CONFIG.defenseScale): number {
   return resist > 0 ? resist / (scale + resist) : 0;
 }
 
 /**
- * What a stat amount does, as a whole percent, for the stats that work on a curve: Defense's damage reduction
- * (negative Defense: extra damage, shown as a negative %) and Resist's chance to shrug off a debuff. Null for the rest.
+ * What a stat amount does, as a whole percent, for the stats that work on a curve: Armor's damage reduction
+ * (negative Armor: extra damage, shown as a negative %) and Resist's chance to shrug off a debuff. Null for the rest.
  */
 export function statEffectPct(stat: StatKey, value: number): number | null {
   if (stat === 'defense') return Math.round((1 - defenseMultiplier(value)) * 100);
@@ -499,7 +510,7 @@ export function penText(stats: Pick<Stats, 'pPen' | 'pPenPct' | 'mPen' | 'mPenPc
 export const penLine = (stats: Pick<Stats, 'pPen' | 'pPenPct' | 'mPen' | 'mPenPct'>, sep = '   ') =>
   [penText(stats, 'physical'), penText(stats, 'magical')].filter(Boolean).join(sep);
 
-/** A stat amount for display: "50 (33%)" for Defense and Resist (amount and effective percent), else just the amount. */
+/** A stat amount for display: "50 (33%)" for Armor and Resist (amount and effective percent), else just the amount. */
 export function statText(stat: StatKey, value: number): string {
   const pct = statEffectPct(stat, value);
   return pct === null ? String(value) : `${value} (${pct}%)`;
@@ -508,7 +519,27 @@ export function statText(stat: StatKey, value: number): string {
 /** Damage parts multiplied by `m` (Double Strike's weaker second swing). */
 function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
   if (m === 1) return hits;
-  return hits.map((h) => Object.fromEntries(Object.entries(h).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'number' ? v * m : v])) as DamagePart);
+  return hits.map((h) => Object.fromEntries(Object.entries(h).filter(([, v]) => v !== undefined).map(([k, v]) => [k, typeof v === 'number' && k !== 'pen' ? v * m : v])) as DamagePart);
+}
+
+/** `hits` ignoring `pen`% more of the target's Armor (Focus, Aim). */
+const withPen = (hits: DamagePart[], pen: number): DamagePart[] => (pen ? hits.map((h) => ({ ...h, pen: combinePenPct(h.pen ?? 0, pen) })) : hits);
+
+/** `s` after a run of `steps` tiles: each hit gains its dashDamage for each (Lunge). */
+const afterRun = (s: SkillDef, steps: number): SkillDef =>
+  (s.dashDamage && steps ? { ...s, hits: s.hits?.map((h) => ({ ...h, pAtk: (h.pAtk ?? 0) + s.dashDamage! * steps })) } : s);
+
+/** Is the status in effect yet? (In the Zone waits for the turn after.) */
+const begun = (s: Status) => !STATUSES[s.id]?.nextTurn || s.turns <= 1;
+
+const dashing = new WeakMap<SkillDef, Map<number, SkillDef>>();
+/** The basic attack `s` with a dash of up to `tiles` to its target (In the Zone, with a dagger). */
+function withDash(s: SkillDef, tiles: number): SkillDef {
+  let known = dashing.get(s);
+  if (!known) dashing.set(s, (known = new Map()));
+  let out = known.get(tiles);
+  if (!out) known.set(tiles, (out = { ...s, charge: true, dash: tiles }));
+  return out;
 }
 
 /**
@@ -646,7 +677,7 @@ export class Battle {
   }
 
   /** The value of a numeric passive field summed over the unit's passives (0 without any). */
-  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'opponentDamage' | 'steadyRange' | 'duelBonus'): number {
+  passiveSum(u: Unit, field: 'flankBonus' | 'projectileResist' | 'physicalResist' | 'stealthStrikeBonus' | 'regenPct' | 'block' | 'allyDamage' | 'steadyRange' | 'duelBonus'): number {
     let n = 0;
     for (const sk of this.passives(u)) n += sk[field] ?? 0;
     return n;
@@ -812,7 +843,7 @@ export class Battle {
   private hitReveals(attacker: Unit, target: Unit, events: BattleEvent[]): void {
     for (const t of this.attackTraits(attacker, target)) this.reveal(attacker, t.id, events);
     for (const t of this.defenseTraits(attacker, target)) this.reveal(target, t.id, events);
-    // The attacker's attack (alone, riled) and the target's Defense (alone, beside an ally).
+    // The attacker's attack (alone, riled) and the target's Armor (alone, beside an ally).
     for (const m of this.traitMods(attacker)) if (m.statPct?.pAtk || m.statPct?.mAtk) this.reveal(attacker, m.id, events);
     for (const m of this.traitMods(target)) if (m.statPct?.defense) this.reveal(target, m.id, events);
   }
@@ -973,13 +1004,12 @@ export class Battle {
       if (mod) value += mod * statusStrength(s);
       if (STATUSES[s.id]?.casterScaled?.stat === stat) value += s.amount;
     }
-    // Iron Will: a flat bonus of its share of the unit's base Defense (from its stats) per share of missing HP. Like
-    // other flat bonuses (Protected), percentage changes below apply to it (Exposed still leaves no Defense).
+    // Iron Will: a flat bonus of its share of the unit's base Armor (from its stats) per share of missing HP. Like
+    // other flat bonuses (Protected), percentage changes below apply to it (Exposed still leaves no Armor).
     if (stat === 'defense' && u.stats.health > 0) {
       for (const sk of this.passives(u)) if (sk.defensePerMissingHp) value += u.stats.defense * sk.defensePerMissingHp * (1 - u.hp / u.stats.health);
     }
     const pcts: number[] = [];
-    if (stat === 'defense') pcts.push(this.shieldWall(u));
     for (const s of u.statuses) {
       const pct = STATUSES[s.id]?.statPct?.[stat];
       if (pct) pcts.push(pct * statusStrength(s));
@@ -1024,15 +1054,6 @@ export class Battle {
     if (stat === 'movement') value = Math.max(0, value);
     // Movement is fractional (diagonal steps cost 1.414x), kept to one decimal; everything else is whole.
     return stat === 'movement' ? Math.round(value * 10) / 10 : Math.round(value);
-  }
-
-  /** Guard: the Defense the shields of allies next to `u` add to its own shield's (a share; 0 for someone without one). */
-  shieldWall(u: Unit): number {
-    const wall = (x: Unit) => this.passives(x).find((sk) => sk.shieldWall)?.shieldWall;
-    const mine = wall(u);
-    if (!mine) return 0;
-    const beside = this.living(u.team).filter((a) => a !== u && dist(a, u) <= 1.5 + EPS && wall(a)).length;
-    return Math.min(mine.max, beside * mine.defense);
   }
 
   // ---- skill properties that depend on the user (tags) ----------------------------
@@ -1136,12 +1157,12 @@ export class Battle {
     return { movement: this.stat(u, 'movement'), basic: this.basicAttack(u), basicMode };
   }
 
-  /** Effective range, used from `from`: 'movement' skills scale with Movement, 'weapon' skills use the weapon's range (Steady: and a little more). */
+  /** Effective range, used from `from`: 'movement' skills scale with Movement, 'weapon' skills use the weapon's range (Steady, Aim: and a little more). */
   skillRange(u: Unit, s: SkillDef, from: Point = u): number {
     const used = this.skillFor(u, s);
-    const steady = this.steadyFrom(u, from);
-    const further = steady && (usesWeaponReach(used) || this.isBasic(u, used)) && isProjectile(used.cone ? this.basicAttack(u) : used) ? steady : 0;
-    return rangeFor(used, this.reachContext(u)) + further;
+    const more = this.steadyFrom(u, from) + u.statuses.reduce((n, x) => n + (STATUSES[x.id]?.nextShotRange ?? 0), 0);
+    const further = more && (usesWeaponReach(used) || this.isBasic(u, used)) && isProjectile(used.cone ? this.basicAttack(u) : used) ? more : 0;
+    return Math.min(rangeFor(used, this.reachContext(u)) + further, used.maxRange ?? Infinity);
   }
 
   /** Steady: how much further `u`'s shots reach from `at`, if it has the passive and that's where it has stood all turn (0 if not). */
@@ -1247,10 +1268,29 @@ export class Battle {
     return u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.nextWeaponAttackPct ?? 0), 0);
   }
 
-  /** How many times as strong as listed a status is when `source` puts it on someone (Deep Dents). */
-  private deepened(source: Unit, id: string): { strength?: number } {
-    const strength = this.passives(source).reduce((n, sk) => n * (sk.deepens?.[id] ?? 1), 1);
-    return strength === 1 ? {} : { strength };
+  /** How much more of its target's Armor `u`'s next attack ignores, in % (Focus, Aim). */
+  nextPen(u: Unit): number {
+    return u.statuses.reduce((n, s) => combinePenPct(n, STATUSES[s.id]?.nextAttackPen ?? 0), 0);
+  }
+
+  /** What every attack of `u`'s leaves on the enemies it hits (Deep Dents: Sundered, as deep as its Sunder's). */
+  private attackStatus(u: Unit): { status: string; turns: number; stacks?: number; strength?: number } | undefined {
+    const mark = this.passives(u).find((sk) => sk.attackStatus)?.attackStatus;
+    const as = mark && this.def(u, mark.skill).applyStatus?.[0];
+    return as && { ...as, turns: mark.turns };
+  }
+
+  /** ...put on `t`, which `u` just hit. */
+  private markHit(u: Unit, t: Unit): BattleEvent[] {
+    const mark = t.alive && t.team !== u.team ? this.attackStatus(u) : undefined;
+    return mark ? this.applyStatus(u, t, mark.status, mark.turns, mark.stacks ?? 1, false, mark.strength) : [];
+  }
+
+  /** The dash `u`'s basic attacks have now, in tiles (In the Zone, with a dagger; 0 for none, or while it's held in place). */
+  private basicDash(u: Unit): number {
+    const weapon = u.character.weapon?.type;
+    const dash = u.basicDash?.weapon === weapon ? u.basicDash : u.statuses.filter(begun).map((s) => STATUSES[s.id]?.basicDash).find((d) => d && d.weapon === weapon);
+    return dash && !this.isFrozen(u) ? dash.tiles : 0;
   }
 
   /** Is this skill an attack on enemies (as opposed to healing/buffing)? */
@@ -1287,9 +1327,9 @@ export class Battle {
     if (!this.isAttack(skill)) return null;
     if (skill.cone && !skill.cone.attack) return `Engaged with ${opp.character.name}: can't watch other enemies.`;
     if (!melee) return `Engaged with ${opp.character.name}: only Melee attacks until you disengage.`;
-    // Area attacks (Circle Swing, Smite) are fine as long as they hit the opponent;
+    // Area attacks (Circle Swing, Smite, Impale) are fine as long as they hit the opponent;
     // aimed attacks must hit exactly the opponent.
-    const area = skill.target === 'self' || skill.target === 'ground' || skill.target === 'cone';
+    const area = skill.target === 'self' || skill.target === 'ground' || skill.target === 'cone' || !!skill.pierceLine;
     const ok = area ? targets.includes(opp) : targets.length === 1 && targets[0] === opp;
     return ok ? null : busy;
   }
@@ -1339,7 +1379,7 @@ export class Battle {
       if (!victim.alive) break;
       events.push(...this.dealHit(attacker, victim, part, cause, how, basic.pPenPct ?? 0));
     }
-    events.push(...this.weaponProcs(attacker, victim, cause, how, swingModifier(basic.hits)));
+    events.push(...this.weaponProcs(attacker, victim, cause, how, swingModifier(basic.hits)), ...this.markHit(attacker, victim));
     return events;
   }
 
@@ -1605,7 +1645,9 @@ export class Battle {
 
   /** A skill as `u` has it: at their rank, an upgrade with what it takes from their rank of the original (see rankedSkill). */
   def(u: Unit, id: string): SkillDef {
-    return rankedSkill(u.character, id);
+    const s = rankedSkill(u.character, id);
+    const dash = u.basicDash || u.statuses.length ? this.basicDash(u) : 0;
+    return dash && this.isBasic(u, s) ? withDash(s, dash) : s;
   }
 
   /** Weapon skills followed by skill-tree skills. */
@@ -1624,13 +1666,18 @@ export class Battle {
   private skillLists = new WeakMap<Character, { weapon: Character['weapon']; offhand: Character['offhand']; level: number; skills: string[]; count: number; passives?: string[]; passiveCount?: number; ids: readonly string[] }>();
 
   isReady(u: Unit, skillId: string): boolean {
-    if (u.empty?.includes(skillId)) return false;
+    if (u.empty?.includes(skillId) || this.isThrown(u, skillId)) return false;
     if ((u.cooldowns[skillId] ?? 0) <= 0) return true;
     // A toggle that's on can always be switched off (Quick Cast is on cooldown from the moment it's switched on).
     const toggle = this.def(u, skillId)?.toggleStatus;
     if (toggle && this.isToggledOn(u, toggle)) return true;
     // In the Zone: free basic attacks ignore the cooldown.
-    return this.isBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
+    return this.countsAsBasic(u, this.def(u, skillId)) && !!this.statusWith(u, 'freeBasicAttacks');
+  }
+
+  /** Did `skillId` go with the off hand `u` threw (Dagger Throw)? */
+  isThrown(u: Unit, skillId: string): boolean {
+    return !!u.thrown && !!offhandOf(u.character)?.skills.includes(skillId);
   }
 
   /** Regular move: needs the movement AP. An engaged unit can only circle its opponent with it (see reachable). */
@@ -1665,7 +1712,7 @@ export class Battle {
 
   /** The unit's active status with this flag (Quick Cast, In the Zone), if any. */
   private statusWith(u: Unit, flag: 'quickCast' | 'freeBasicAttacks'): Status | undefined {
-    return u.statuses.find((s) => STATUSES[s.id]?.[flag] && s.stacks > 0);
+    return u.statuses.find((s) => STATUSES[s.id]?.[flag] && s.stacks > 0 && begun(s));
   }
 
   /** Is this the unit's weapon basic attack (any mode)? */
@@ -1674,13 +1721,18 @@ export class Battle {
     return s.id === raw.id || !!raw.modes?.includes(s.id);
   }
 
+  /** Is it a basic attack for what makes those free: the weapon's own, or Hand Bow Shot? */
+  private countsAsBasic(u: Unit, s: SkillDef): boolean {
+    return !!s.countsAsBasic || this.isBasic(u, s);
+  }
+
   /**
    * What the skill costs `u` right now: its AP, except that In the Zone makes basic attacks free and Quick Cast makes
    * the next Mage spell of 2 or 3 AP cost 1 AP.
    */
   apCost(u: Unit, skill: SkillDef): ApCost {
     if (skill.ap === 0) return 0;
-    if (this.isBasic(u, skill) && this.statusWith(u, 'freeBasicAttacks')) return 0;
+    if (this.countsAsBasic(u, skill) && this.statusWith(u, 'freeBasicAttacks')) return 0;
     if (skill.ap > 1 && MAGE_SPELLS.has(skill.id) && this.statusWith(u, 'quickCast')) return 1;
     return skill.ap;
   }
@@ -1889,7 +1941,7 @@ export class Battle {
 
   /** AP `e` will lose as its next turn starts: Frozen and Staggered take one each. */
   private apLostNextTurn(e: Unit): number {
-    return (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+    return (this.isFrozen(e) ? 1 : 0) + e.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0) * (s.strength ?? 1), 0);
   }
 
   /** Where `e` can stand on its next turn: nowhere but its own tile if it will have lost its movement AP, null if it won't act. */
@@ -2237,12 +2289,15 @@ export class Battle {
     this.spendAp(u, skill, ap);
     if (!noMana) u.mp -= this.skillMana(u, skill);
     if (skill.loaded) u.empty = [...(u.empty ?? []), skillId];
+    if (skill.throwsOffhand) u.thrown = true;
     if (skill.uses !== undefined && !noUse) u.used[skillId] = (u.used[skillId] ?? 0) + 1;
     const free = ap === 0 && skill.ap !== 0 ? this.statusWith(u, 'freeBasicAttacks') : undefined;
     const quick = ap === 1 && skill.ap > 1 ? this.statusWith(u, 'quickCast') : undefined;
     if (free) {
       free.stacks -= 1;
       if (STATUSES[free.id]?.freeAttackFalloff) u.freeAttacksUsed = (u.freeAttacksUsed ?? 0) + 1;
+      // (A basic attack after the free ones dashes too, this turn.)
+      if (STATUSES[free.id]?.basicDash) u.basicDash = STATUSES[free.id].basicDash;
     }
     if (free || quick) u.statuses = u.statuses.filter((s) => s !== quick && s.stacks > 0);
     // Cooldown N counts from the current turn: the counter ticks at the start of each of
@@ -2337,7 +2392,7 @@ export class Battle {
           break;
         }
       }
-      const { events, interrupted } = this.triggerOverwatch(u);
+      const { events, interrupted } = this.triggerOverwatch(u, result.path.length);
       events.push(...this.keepAway(u, before));
       if (events.length) {
         const same = result.triggers.find((t) => t.index === result.path.length - 1);
@@ -2374,7 +2429,7 @@ export class Battle {
     return events;
   }
 
-  private triggerOverwatch(mover: Unit): { events: BattleEvent[]; interrupted: boolean } {
+  private triggerOverwatch(mover: Unit, tiles = 0): { events: BattleEvent[]; interrupted: boolean } {
     const events: BattleEvent[] = [];
     let interrupted = false;
     for (const w of this.living()) {
@@ -2384,11 +2439,12 @@ export class Battle {
       if (w.overwatch.los && !this.clearLine(w, mover, w.overwatch.los, w)) continue;
       const ow = w.overwatch;
       w.overwatch = null;
-      for (const part of ow.hits) {
+      for (const part of watchHits(ow, tiles)) {
         if (!mover.alive) break;
         events.push(...this.dealHit(w, mover, part, 'overwatch', ow.how));
       }
       if (ow.weapon) events.push(...this.weaponProcs(w, mover, 'overwatch', ow.how, swingModifier(ow.hits)));
+      events.push(...this.markHit(w, mover));
       if (ow.interrupt) interrupted = true;
       // Set Spear: the charge is stopped on the spear and thrown back.
       if (ow.knockback && mover.alive) {
@@ -2670,9 +2726,12 @@ export class Battle {
         }
         return out;
       }
-      case 'line':
-        // The straight path from the user to the aimed tile, nearest first.
-        return [...tilesBetween(from, tile), tile].filter((p) => this.inMap(p));
+      case 'line': {
+        // The straight path from the user to the aimed tile, nearest first (Impale: as long as it always is).
+        const k = (skill.lineLength ?? 0) / Math.max(1, Math.abs(tile.x - from.x), Math.abs(tile.y - from.y));
+        const end = k ? { x: from.x + Math.round((tile.x - from.x) * k), y: from.y + Math.round((tile.y - from.y) * k) } : tile;
+        return [...tilesBetween(from, end), end].filter((p) => this.inMap(p));
+      }
       case 'cone':
         return this.watchTiles(caster, skill, tile, from);
       case 'ground':
@@ -2891,7 +2950,8 @@ export class Battle {
       return [...tilesBetween(from, goal).filter((p) => this.inMap(p)), goal];
     }
     const goalKeys = new Set(goals.map((p) => key(p.x, p.y)));
-    const maxSteps = Math.floor(this.skillRange(caster, chargeSkill));
+    // (An empty tile is where a target would stand, one step past the end of a dash.)
+    const maxSteps = chargeSkill.dash === undefined ? Math.floor(this.skillRange(caster, chargeSkill)) : chargeSkill.dash + (target ? 0 : 1);
     // Units block a dash, except those the user doesn't know are there.
     const run = this.runs(caster, from, maxSteps, chargeForce(chargeSkill), (n) => {
       const occ = this.occupantFrom(caster, from, n);
@@ -2929,7 +2989,7 @@ export class Battle {
 
   /**
    * Hedge Witch: the share of `t`'s Resist that `source`'s statuses ignore (0 without the trait). It works like
-   * percentage penetration on Defense: it lowers the Resist stat before the curve turns it into a chance.
+   * percentage penetration on Armor: it lowers the Resist stat before the curve turns it into a chance.
    */
   private resistPenOf(source: Unit | undefined, t: Unit, known = false): number {
     if (!source || source.team === t.team) return 0;
@@ -3068,8 +3128,8 @@ export class Battle {
     const shared = [...this.traitDamagePcts(attacker, target), ...this.groundFor(attacker, target, how, from).map((g) => g.pct)];
     const projectile = how === 'shot' || how === 'arc';
     const out = DAMAGE_TYPES.filter((t) => raw[t] > 0).map((type) => ({
-      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, type === 'physical' ? pPenBonus : 0))
-        * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile)]))),
+      type, amount: Math.max(1, Math.round(raw[type] * (part.ignoreDefense ? 1 : this.mitigation(attacker, target, type, combinePenPct(type === 'physical' ? pPenBonus : 0, part.pen ?? 0)))
+        * pctFactor([...shared, ...this.passiveDamagePcts(attacker, target, type, projectile, from)]))),
     }));
     return out.length ? out : [{ type: 'physical', amount: 1 }];
   }
@@ -3079,12 +3139,14 @@ export class Battle {
    * target), Single Combat and Rhythm, the target's Guard and Parry (less from its opponent), Stony Hide (less from projectiles) and Incorporeal (less Physical
    * damage).
    */
-  private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean): number[] {
+  private passiveDamagePcts(attacker: Unit, target: Unit, type: DamageType, projectile: boolean, from: Point = this.placeOf(attacker)): number[] {
     const out: number[] = [];
     const flank = this.passiveSum(attacker, 'flankBonus');
     if (flank && this.living(attacker.team).some((a) => a !== attacker && dist(a, target) <= 1.5 + EPS)) out.push(flank);
-    // Guard: a shield is at its best against the one enemy its bearer is engaged with.
-    if (target.engagedWith === attacker.uid) out.push(this.passiveSum(target, 'opponentDamage'));
+    // Block: a shield is held against the enemy its bearer is engaged with or, while it's free, what comes from further off.
+    if (target.engagedWith ? target.engagedWith === attacker.uid : attacker !== target && dist(from, this.placeOf(target)) > 1.5 + EPS) out.push(-this.passiveSum(target, 'block'));
+    // Gentle Hand: its own side takes less.
+    if (attacker.team === target.team) out.push(this.passiveSum(attacker, 'allyDamage'));
     // Parrying: the first attack from its opponent does half (strike uses it up).
     if (target.engagedWith === attacker.uid) for (const s of target.statuses) out.push(STATUSES[s.id]?.parry?.damage ?? 0);
     // Single Combat: more against its opponent, with no other enemy it can see beside it.
@@ -3153,7 +3215,7 @@ export class Battle {
   }
 
   /**
-   * The target's Defense against the attacker's damage of `type`, after the attacker's penetration. `bonusPct`: a
+   * The target's Armor against the attacker's damage of `type`, after the attacker's penetration. `bonusPct`: a
    * skill's own penetration % (Backstab), multiplied with the attacker's (see combinePenPct).
    */
   effectiveDefense(attacker: Unit, target: Unit, type: DamageType, bonusPct = 0): number {
@@ -3162,7 +3224,7 @@ export class Battle {
     return penetrate(def, combinePenPct(this.stat(attacker, pct), bonusPct), this.stat(attacker, flat));
   }
 
-  /** Damage multiplier for a hit of `type` on `target`: Defense (both types), lowered by the attacker's penetration. */
+  /** Damage multiplier for a hit of `type` on `target`: Armor (both types), lowered by the attacker's penetration. */
   mitigation(attacker: Unit, target: Unit, type: DamageType, bonusPct = 0): number {
     return defenseMultiplier(this.effectiveDefense(attacker, target, type, bonusPct));
   }
@@ -3205,6 +3267,13 @@ export class Battle {
     return this.missingHpMultiplier(skill, target) * tag;
   }
 
+  /** `skill` as `u` uses it on `tile` from `from`, with what the dash there adds to it (Lunge): what to preview. */
+  asDashed(u: Unit, skill: SkillDef, tile: Point, from: Point = u): SkillDef {
+    if (!skill.dashDamage) return skill;
+    const used = this.skillFor(u, skill);
+    return afterRun(used, this.chargePath(u, tile, from, used)?.length ?? 0);
+  }
+
   /** Predicted damage of each hit of `skill` on `target` (accounts for missing health growing). */
   previewHits(attacker: Unit, skill: SkillDef, target: Unit): number[] {
     const weaponAttack = this.isWeaponAttack(attacker, skill);
@@ -3212,6 +3281,8 @@ export class Battle {
     const swings = weaponAttack ? this.swingDamages(attacker, skill) : [];
     // Execute: the multiplier comes from Health before the hit, and leaves on-hit effects alone. So does Wind Up's.
     const mult = this.hitMultiplier(skill, target) * (weaponAttack ? 1 + this.woundUp(attacker) : 1);
+    const pen = this.nextPen(attacker);
+    if (pen) skill = { ...skill, hits: withPen(skill.hits ?? [], pen) };
     if (mult !== 1) skill = { ...skill, hits: scaleHits(skill.hits ?? [], mult) };
     // Weapon on-hit effects (Arcane Weapon) the attacker can pay for.
     if (swings.length) skill = { ...skill, hits: [...(skill.hits ?? []), ...this.procParts(attacker, swings, this.skillMana(attacker, skill))] };
@@ -3239,7 +3310,7 @@ export class Battle {
     const used = this.skillFor(attacker, skill);
     if (!used.pierce) return 0;
     const basic = this.basicAttack(attacker);
-    const parts = [...scaleHits(basic.hits ?? [], used.pierce)]; // a copy: at 100% scaleHits hands back the skill's own list
+    const parts = withPen([...scaleHits(basic.hits ?? [], used.pierce)], this.nextPen(attacker)); // a copy: at 100% scaleHits hands back the skill's own list
     if (this.isWeaponAttack(attacker, skill)) {
       const main = this.swingDamages(attacker, used);
       const reserved = this.skillMana(attacker, skill);
@@ -3661,8 +3732,8 @@ export class Battle {
   }
 
   /** Place a zone from `def` on `tiles` for `caster`'s side, aimed at `center` (spending `manaSpent`: Explosion!). */
-  private addZone(skillId: string, name: string, caster: Unit, def: ZoneDef, tiles: Point[], center?: Point, manaSpent = 0): BattleEvent {
-    this.paintZone({ skillId, name, element: def.element, casterUid: caster.uid, team: caster.team, tiles: new Set(), turnsLeft: def.turns, def, center: center && { x: center.x, y: center.y }, manaSpent }, tiles);
+  private addZone(skillId: string, name: string, caster: Unit, def: ZoneDef, tiles: Point[], center?: Point, manaSpent = 0, pen = 0): BattleEvent {
+    this.paintZone({ skillId, ...(pen ? { pen } : {}), name, element: def.element, casterUid: caster.uid, team: caster.team, tiles: new Set(), turnsLeft: def.turns, def, center: center && { x: center.x, y: center.y }, manaSpent }, tiles);
     return { type: 'zone', source: caster.uid, name, tiles };
   }
 
@@ -3671,9 +3742,9 @@ export class Battle {
    * damage per mana spent (hitPerMana), falling off with distance from the center down to `edgeDamage` at the edge
    * (Explosion!). Undefined for zones without a hit.
    */
-  zoneHitPart(def: ZoneDef, at: Point, center?: Point, manaSpent = 0): DamagePart | undefined {
+  zoneHitPart(def: ZoneDef, at: Point, center?: Point, manaSpent = 0, pen = 0): DamagePart | undefined {
     if (!def.hit) return undefined;
-    const part: DamagePart = def.hitPerMana ? { ...def.hit, flatMagical: (def.hit.flatMagical ?? 0) + def.hitPerMana * manaSpent } : def.hit;
+    const [part] = withPen([def.hitPerMana ? { ...def.hit, flatMagical: (def.hit.flatMagical ?? 0) + def.hitPerMana * manaSpent } : def.hit], pen);
     if (def.edgeDamage === undefined || !center || def.radius <= 0) return part;
     const m = 1 - (1 - def.edgeDamage) * Math.min(1, dist(center, at) / def.radius);
     return scaleHits([part], m)[0];
@@ -3681,7 +3752,7 @@ export class Battle {
 
   /** `zoneHitPart` for a placed zone. */
   private placedZonePart(z: Zone, at: Point): DamagePart | undefined {
-    return this.zoneHitPart(z.def, at, z.center, z.manaSpent);
+    return this.zoneHitPart(z.def, at, z.center, z.manaSpent, z.pen);
   }
 
   /** Mana `u` would spend on `skill` now: all it has for an allMana skill (Explosion!), else its cost. */
@@ -3820,7 +3891,7 @@ export class Battle {
     let total = 0;
     const home = { x: u.x, y: u.y };
     try {
-      for (const p of path) {
+      for (const [i, p] of path.entries()) {
         if (this.units.some((o) => o !== u && o.alive && o.x === p.x && o.y === p.y)) continue;
         // Stand on the tile for the line checks, as the walk would.
         u.x = p.x;
@@ -3830,7 +3901,7 @@ export class Battle {
           if (fired.has(w) || !ow.tiles.has(key(p.x, p.y)) || this.hiddenFrom(w, u)) continue;
           if (ow.los && !this.clearLine(w, u, ow.los, w)) continue;
           fired.add(w);
-          total += ow.hits.reduce((sum, part) => sum + this.hitDamage(w, u, part, ow.how), 0);
+          total += watchHits(ow, i + 1).reduce((sum, part) => sum + this.hitDamage(w, u, part, ow.how), 0);
         }
       }
     } finally {
@@ -3851,11 +3922,11 @@ export class Battle {
    * Run `fn` as if `target` had status `id` from `source` (one stack, caster-scaled amounts included),
    * then put its statuses back. For previews: what a buff or debuff would change.
    */
-  withStatus<T>(source: Unit, target: Unit, id: string, fn: () => T): T {
+  withStatus<T>(source: Unit, target: Unit, id: string, fn: () => T, strength = 1): T {
     const def = STATUSES[id];
     const saved = target.statuses;
     target.statuses = [...saved.filter((s) => s.id !== id), {
-      id, name: def.name, debuff: def.debuff, stacks: 1, amount: this.scaledStatusAmount(source, id), turns: 1, tick: def.tick, ...this.deepened(source, id),
+      id, name: def.name, debuff: def.debuff, stacks: 1, amount: this.scaledStatusAmount(source, id), turns: 1, tick: def.tick, ...(strength === 1 ? {} : { strength }),
     }];
     try {
       return fn();
@@ -4095,7 +4166,11 @@ export class Battle {
     // Aim first (Flicker Strike picks its victim before it moves), then resolve.
     const aimed = skill.charge ? this.targetsOf(u, skill, tile) : null;
     // Serial's extra attacks deal less each time (worked out before paying for it counts this one).
-    const used = this.atFreeAttackScale(u, skill, this.skillFor(u, skill));
+    let used = this.atFreeAttackScale(u, skill, this.skillFor(u, skill));
+    // Focus, Aim: the first attack after them ignores some of its targets' Armor, whenever it lands, and uses them up.
+    const watches = !!skill.cone && !skill.cone.attack;
+    const pen = used.hits?.length || skill.zone?.hit || watches ? this.nextPen(u) : 0;
+    if (pen) used = { ...used, hits: used.hits && withPen(used.hits, pen) };
     // Disengage skills end the user's engagement first, with no opportunity attack.
     if (hasTag(skill, 'disengage')) {
       const opp = this.opponentOf(u);
@@ -4106,6 +4181,11 @@ export class Battle {
     }
     for (const a of skill.selfStatus ?? []) events.push(...this.applyStatus(u, u, a.status, a.turns, a.stacks ?? 1, true));
     if (skill.loads) u.empty = u.empty?.filter((id) => id !== skill.loads);
+    if (skill.restoreMana) {
+      const back = Math.min(u.stats.mana - u.mp, Math.round(u.stats.mana * skill.restoreMana));
+      u.mp += back;
+      events.push({ type: 'passive', target: u.uid, name: skill.name, text: `+${back} MP` });
+    }
     if (skill.switchMode) events.push(...this.setWeaponMode(u, u.weaponMode + 1));
     // Toggles: switch the status on (paying the mana) or off again (free). A weapon holds one enchantment at a time.
     if (skill.toggleStatus) {
@@ -4127,7 +4207,9 @@ export class Battle {
     // Still next to the target after the charge (it can be stopped short)? Melee charges strike only then.
     let stoppedShort = false;
     if (skill.charge) {
+      const before = events.length;
       stoppedShort = this.chargeTo(u, skill, tile, events, skill.teleport ? aim2 : undefined);
+      used = afterRun(used, events.slice(before).filter((e) => e.type === 'move' && e.target === u.uid).length);
       if (!u.alive) {
         this.payFor(u, skillId, true, ap);
         return events;
@@ -4151,7 +4233,7 @@ export class Battle {
     if (skill.zone) {
       const { def, tiles: placed } = this.zoneOf(skill, tile)!;
       const doused = (def.element === 'ice' || def.element === 'water') && !def.delayed ? placed.find((p) => this.onFire(p)) : undefined;
-      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent));
+      events.push(this.addZone(skillId, skill.name, u, def, placed, tile, spent, pen));
       if (doused) events.push(...this.groundEvents('quenched', [{ spot: { at: doused }, what: 'Fire' }]));
       if (def.element === 'fire') events.push(...this.melt(placed));
       events.push(...this.stackGround(placed, def.element, def.castHits ?? 0, u.uid));
@@ -4169,10 +4251,11 @@ export class Battle {
         interrupt: skill.cone.interrupt,
         los: skill.cone.los ?? this.skillLos(u, skill),
         // Without hits of its own, the watch fires the user's basic attack.
-        hits: skill.hits ?? this.basicAttack(u).hits ?? [],
+        hits: withPen(skill.hits ?? this.basicAttack(u).hits ?? [], pen),
         weapon: !skill.hits,
         how: hitKind(skill.hits ? skill : this.basicAttack(u)),
         ...(skill.knockback ? { knockback: skill.knockback } : {}),
+        ...(skill.cone.perTile ? { perTile: skill.cone.perTile } : {}),
       };
       events.push({ type: 'overwatch', source: u.uid, skillId });
     }
@@ -4213,12 +4296,13 @@ export class Battle {
     if (perHit && unitsHit && u.alive) events.push(...this.applyStatus(u, u, perHit.status, perHit.turns, unitsHit, true));
     if (pierced && pierced.alive && used.pierce) {
       const basic = this.basicAttack(u);
-      for (const part of scaleHits(basic.hits ?? [], used.pierce)) {
+      for (const part of withPen(scaleHits(basic.hits ?? [], used.pierce), pen)) {
         if (!pierced.alive) break;
         events.push(...this.dealHit(u, pierced, part, 'skill', hitKind(used), used.pPenPct ?? 0));
       }
       // Weapon enchantments (Arcane Weapon) carry through too, at the weapon's ratio (not the follow-through's share).
       if (pierced.alive && this.isWeaponAttack(u, skill)) events.push(...this.weaponProcs(u, pierced, 'skill', hitKind(used), swingModifier(basic.hits)));
+      events.push(...this.markHit(u, pierced));
     }
     // Arcane Flux: bounces on from the last unit hit.
     if (used.bounce && u.alive && targets.length) events.push(...this.bounceHits(u, used, targets[targets.length - 1]));
@@ -4260,6 +4344,7 @@ export class Battle {
     // Attacking gives a Stealthed unit away.
     if (this.isAttack(used) && used.affects !== 'ally') u.statuses = u.statuses.filter((st) => !stealthBefore.includes(st));
     if (windUp) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextWeaponAttackPct);
+    if (pen) u.statuses = u.statuses.filter((st) => !STATUSES[st.id]?.nextAttackPen);
     if (!u.alive) u.acted = true;
     // Mana was paid up front (none when switching a toggle off); switching a toggle off doesn't restart its cooldown.
     events.push(...this.payFor(u, skillId, true, ap, switchingOff || !!skill.cooldownAfterOff, switchingOff));
@@ -4320,12 +4405,12 @@ export class Battle {
   private leapTo(u: Unit, dest: Point, events: BattleEvent[]): void {
     const origin = { x: u.x, y: u.y };
     const shots: BattleEvent[] = [];
-    for (const p of [...tilesBetween(origin, dest), dest]) {
+    for (const [i, p] of [...tilesBetween(origin, dest), dest].entries()) {
       if (!u.alive) break;
       if (!this.inMap(p) || !passable(this.map, p.x, p.y) || this.units.some((o) => o !== u && o.alive && o.x === p.x && o.y === p.y)) continue;
       u.x = p.x;
       u.y = p.y;
-      shots.push(...this.triggerOverwatch(u).events);
+      shots.push(...this.triggerOverwatch(u, i + 1).events);
     }
     if (u.alive) {
       u.x = dest.x;
@@ -4374,7 +4459,7 @@ export class Battle {
       // Tooth for Tooth answers its opponent only (engaged before this attack).
       const wasEngaged = t !== u && t.engagedWith === u.uid;
       const parry = wasEngaged && used.hits?.length ? t.statuses.find((s) => STATUSES[s.id]?.parry) : undefined;
-      // What it had before the blow (Concuss: Corrode).
+      // What it had before the blow (Concuss: Sundered).
       const had = new Set(t.statuses.map((s) => s.id));
       // Execute: scaled by the target's Health before the hit. Smite: more against Evil.
       const mult = this.hitMultiplier(used, t);
@@ -4415,7 +4500,13 @@ export class Battle {
       const engages = hasTag(used, 'engage') || (used.engageWithin !== undefined && withinRange(dist(u, t), used.engageWithin));
       if (engages && t.team !== u.team && !u.engagedWith && !t.engagedWith) events.push(...this.engagePair(u, t));
       if (!t.alive) continue;
-      for (const a of skill.applyStatus ?? []) if (!a.ifStatus || had.has(a.ifStatus)) events.push(...this.applyStatus(u, t, a.status, a.turns, a.stacks ?? 1));
+      // Deep Dents: every blow leaves Sunder's mark, and Sunder's own lasts as long.
+      const mark = hits.length && t.team !== u.team ? this.attackStatus(u) : undefined;
+      if (mark && !skill.applyStatus?.some((a) => a.status === mark.status)) events.push(...this.markHit(u, t));
+      for (const a of skill.applyStatus ?? []) {
+        if (a.ifStatus && !had.has(a.ifStatus)) continue;
+        events.push(...this.applyStatus(u, t, a.status, a.status === mark?.status ? Math.max(a.turns, mark.turns) : a.turns, a.stacks ?? 1, false, a.strength));
+      }
       for (const sh of used.shiftStatus ?? []) events.push(...this.shiftStatus(u, t, sh.status, sh.stacks));
       if (skill.heal) {
         const amount = Math.min(this.healAmount(u, skill, t), t.stats.health - t.hp);
@@ -4495,6 +4586,7 @@ export class Battle {
         if (!next.alive) break;
         events.push(...this.dealHit(u, next, part, 'skill', hitKind(used), used.pPenPct ?? 0, at));
       }
+      events.push(...this.markHit(u, next));
       at = { x: next.x, y: next.y };
       last = next;
     }
@@ -4593,7 +4685,7 @@ export class Battle {
 
   /**
    * What `t` takes when it's thrown into something with `left` tiles of the throw to go: a share of its max Health for
-   * each (collision in stats.json), reduced by its Defense (and absorbed by shields) like Burn.
+   * each (collision in stats.json), reduced by its Armor (and absorbed by shields) like Burn.
    */
   collisionDamage(t: Unit, left: number): number {
     const raw = t.stats.health * this.rules.collision.maxHealth * left;
@@ -4650,7 +4742,7 @@ export class Battle {
    * Apply a status. Debuffs can be shrugged off: a Resist roll (see resistChance) per stack, unless the target is
    * immune to them.
    */
-  private applyStatus(source: Unit, t: Unit, id: string, turns: number, stacks: number, unresisted = false): BattleEvent[] {
+  private applyStatus(source: Unit, t: Unit, id: string, turns: number, stacks: number, unresisted = false, strength = 1): BattleEvent[] {
     const def = STATUSES[id];
     if (!t.alive) return [];
     // Several stacks of a resistible debuff (Ignite: 2 Burn) each roll Resist on their own, one after the other.
@@ -4678,7 +4770,7 @@ export class Battle {
         const again = roll < chance && this.rollsAgain(source, t);
         if (again) {
           roll = this.rng();
-          if (roll >= chance) return [...this.rerolled(source), ...this.applyStatus(source, t, id, turns, stacks, true)];
+          if (roll >= chance) return [...this.rerolled(source), ...this.applyStatus(source, t, id, turns, stacks, true, strength)];
         }
         if (roll < chance) {
           const events: BattleEvent[] = [{ type: 'resist', source: source.uid, target: t.uid, name: def.name, chance: Math.round((again ? chance * chance : chance) * 100) }];
@@ -4688,7 +4780,7 @@ export class Battle {
         }
         // It would have been resisted but for the trait: it lands, and the trait shows.
         if (witch && roll < Math.min(1, plain * n)) {
-          const events = this.applyStatus(source, t, id, turns, stacks, true);
+          const events = this.applyStatus(source, t, id, turns, stacks, true, strength);
           this.reveal(source, witch.id, events);
           return events;
         }
@@ -4716,14 +4808,13 @@ export class Battle {
     }
     // Decaying statuses (Burn, Chilled) last until their stacks run out, not a number of turns; Quick Cast until used.
     const lasts = def.decay ? Infinity : turns;
-    const deep = this.deepened(source, id);
     if (existing && !def.separate) {
       if (def.stacking) existing.stacks += stacks;
       existing.turns = Math.max(existing.turns, lasts);
       // (The stronger one counts.)
-      if ((deep.strength ?? 1) > (existing.strength ?? 1)) existing.strength = deep.strength;
+      if (strength > (existing.strength ?? 1)) existing.strength = strength;
     } else {
-      t.statuses.push({ id, name: def.name, debuff: def.debuff, stacks: def.stacking ? stacks : 1, amount: 0, turns: lasts, tick: def.tick, ...deep });
+      t.statuses.push({ id, name: def.name, debuff: def.debuff, stacks: def.stacking ? stacks : 1, amount: 0, turns: lasts, tick: def.tick, ...(strength === 1 ? {} : { strength }) });
     }
     // Taunted: tied to whoever applied it (a new Challenge moves it).
     if (def.taunt) t.statuses.find((s) => s.id === id)!.source = source.uid;
@@ -4778,14 +4869,14 @@ export class Battle {
     return [{ type: 'passive', target: source.uid, name, text: name }];
   }
 
-  /** The share of a status's damage (Burn, Poison) that gets through to `u`: less with Defense, if it's reduced by it. */
+  /** The share of a status's damage (Burn, Poison) that gets through to `u`: less with Armor, if it's reduced by it. */
   statusDamageShare(u: Unit, mitigated: boolean | undefined): number {
     return mitigated ? defenseMultiplier(this.stat(u, 'defense')) : 1;
   }
 
   /**
    * Damage from a status (a Burn tick, an Explosion): `pct` of max Health. Mitigated statuses are reduced by
-   * Defense and absorbed by shields like a hit; others ignore both.
+   * Armor and absorbed by shields like a hit; others ignore both.
    */
   private statusDamage(u: Unit, pct: number, mitigated: boolean | undefined, source?: string, status?: string): BattleEvent[] {
     // Northerner: Burn and Explosion hurt more.
@@ -4979,7 +5070,7 @@ export class Battle {
     for (const z of this.zones) {
       if (z.team !== team || !z.def.delayed) continue;
       if (this.unit(z.casterUid).alive) {
-        for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1));
+        for (const t of this.living()) if (z.tiles.has(key(t.x, t.y))) events.push(...this.zoneHit(z, t, 1), ...this.markHit(this.unit(z.casterUid), t));
         // The blow lands on what's there too.
         const skill = SKILLS[z.skillId];
         if (skill && z.center) events.push(...this.breakAll(this.blowOn(skill, z.center, this.unit(z.casterUid)), forceOf(skill)));
@@ -5034,8 +5125,9 @@ export class Battle {
         u.ap -= 1;
         u.moved = true;
       }
+      u.basicDash = undefined;
       // Staggered (Sucker Punch): AP lost, the movement AP first.
-      const loss = u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0), 0);
+      const loss = u.statuses.reduce((n, s) => n + (STATUSES[s.id]?.apLoss ?? 0) * (s.strength ?? 1), 0);
       for (let i = 0; i < loss && u.ap > 0; i++) {
         u.ap -= 1;
         u.moved = true;

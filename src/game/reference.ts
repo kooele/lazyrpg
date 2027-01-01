@@ -22,7 +22,7 @@ export interface Build {
   body: StatKey[];
   /**
    * The talent spread a player would train for this role, averaging B (growth 1.2): front liners high in Health and
-   * Defense, damage dealers high in their attack stat and Mana.
+   * Armor, damage dealers high in their attack stat and Mana.
    */
   talents: Talents;
 }
@@ -34,42 +34,42 @@ const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defen
 export const BUILDS: Record<string, Build> = {
   guardian: {
     id: 'guardian', weapon: 'sword', offhand: 'shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'parry', 'tough_it_out', 'double_strike', 'shield_slam', 'single_combat', 'charge', 'blitz',
-      'double_strike', 'blade_dance', 'charge', 'tough_it_out', 'kick', 'kick', 'kick'],
+    skills: ['engage', 'double_strike', 'charge', 'parry', 'tough_it_out', 'double_strike', 'execute', 'blade_dance', 'charge', 'single_combat', 'blitz',
+      'double_strike', 'charge', 'tough_it_out', 'kick', 'kick', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
   caster: {
     id: 'caster', weapon: 'staff', armor: 'leather',
-    skills: ['ignite', 'freeze', 'fireball', 'iceblast', 'arcane_bolt', 'ignite', 'sonic_boom', 'arcane_bolt', 'lightning_strike', 'freeze',
-      'arcane_pulse', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze', 'draft'],
+    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'arcane_bolt', 'lightning_strike', 'meditate',
+      'freeze', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze'],
     passives: ['mana_core', 'soul_reaper', 'amplify', 'afflictor'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   archer: {
     id: 'archer', weapon: 'bow', armor: 'leather',
-    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'scatter', 'hit_and_run', 'light_feet', 'double_strike', 'in_the_zone', 'shadow_step'],
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'scatter', 'hit_and_run', 'in_the_zone', 'light_feet', 'double_strike', 'shadow_step'],
     passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
     id: 'cleric', weapon: 'staff', armor: 'leather',
-    skills: ['heal', 'cleanse', 'protection', 'heal', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'heal', 'arcane_bolt', 'ignite',
-      'arcane_bolt', 'ignite', 'ignite'],
+    skills: ['heal', 'magic_bolt', 'protection', 'heal', 'barrier', 'smite', 'meditate', 'emergency_heal', 'heal', 'gentle_hand', 'cleanse', 'magic_bolt',
+      'magic_bolt', 'ignite', 'ignite'],
     passives: ['mana_core', 'iron_will', 'bloodlust', 'surge'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
     id: 'warrior', weapon: 'sword', offhand: 'shield', armor: 'leather', talents: FRONT,
     skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'charge',
-      'double_strike', 'charge', 'kick', 'tough_it_out', 'execute', 'kick'],
+      'double_strike', 'charge', 'kick', 'tough_it_out', 'parry', 'kick'],
     passives: ['fighting_spirit', 'bloodlust', 'iron_will', 'tooth_for_tooth'],
     body: ['health', 'pAtk', 'defense'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['greatsword_cleave', 'kick', 'greatsword_cleave', 'wind_up', 'execute', 'charge', 'kick', 'room_to_swing', 'greatsword_cleave', 'execute',
-      'whirlwind', 'sucker_punch', 'charge', 'blitz', 'tough_it_out', 'kick'],
+    skills: ['greatsword_cleave', 'kick', 'greatsword_cleave', 'wind_up', 'execute', 'charge', 'kick', 'whirlwind', 'greatsword_cleave', 'room_to_swing',
+      'sucker_punch', 'charge', 'blitz', 'tough_it_out', 'kick', 'tough_it_out'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
@@ -79,28 +79,28 @@ export const BUILDS: Record<string, Build> = {
 export const TRIAL_BUILDS: Record<string, Build> = {
   breaker: {
     id: 'breaker', weapon: 'mace', offhand: 'shield', armor: 'plate',
-    skills: ['mace_sunder', 'charge', 'engage', 'concuss', 'mace_sunder', 'tough_it_out', 'brutalize', 'deep_dents', 'charge', 'mace_sunder', 'earthshaker',
+    skills: ['mace_sunder', 'charge', 'engage', 'concuss', 'mace_sunder', 'tough_it_out', 'concussive_slam', 'earthshaker', 'charge', 'deep_dents', 'mace_sunder',
       'kick', 'blitz', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
     body: ['health', 'defense', 'pAtk'], talents: FRONT,
   },
   lancer: {
     id: 'lancer', weapon: 'spear', armor: 'mail',
-    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'spear_set_spear', 'charge', 'keep_away', 'power_strike', 'blitz', 'impale', 'tough_it_out',
+    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing_spear', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'tough_it_out',
       'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
     passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
     body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
   },
   rogue: {
     id: 'rogue', weapon: 'dagger', offhand: 'dagger', armor: 'leather',
-    skills: ['backstab', 'sidestep', 'flicker_strike', 'backstab', 'dagger_poisoned_blade', 'hit_and_run', 'rhythm', 'flicker_strike', 'backstab', 'in_the_zone',
+    skills: ['backstab', 'sidestep', 'flicker_strike', 'backstab', 'dagger_poisoned_blade', 'hit_and_run', 'in_the_zone', 'flicker_strike', 'rhythm', 'backstab',
       'kick', 'sucker_punch', 'pocket_sand', 'kick', 'kick'],
     passives: ['bloodlust', 'soul_reaper', 'serial', 'fighting_spirit'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   marksman: {
     id: 'marksman', weapon: 'bow', armor: 'leather',
-    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'piercing_shot', 'hit_and_run', 'steady', 'double_strike', 'in_the_zone', 'shadow_step'],
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'aim', 'piercing_shot', 'hit_and_run', 'in_the_zone', 'steady', 'double_strike', 'shadow_step'],
     passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },

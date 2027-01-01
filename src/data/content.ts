@@ -211,7 +211,8 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     const turns = statuses[status].decay && o.turns === undefined ? 0 : S.num(o.turns, `${path}[${i}].turns`);
     const ifStatus = o.ifStatus === undefined ? undefined : S.str(o.ifStatus, `${path}[${i}].ifStatus`);
     if (ifStatus && !statuses[ifStatus]) fail('skills.json', `${path}[${i}].ifStatus`, `"${ifStatus}" is not defined in "statuses"`);
-    return { status, turns, stacks: S.optNum(o.stacks, `${path}[${i}].stacks`), ...(ifStatus ? { ifStatus } : {}) };
+    const strength = S.optNum(o.strength, `${path}[${i}].strength`);
+    return { status, turns, stacks: S.optNum(o.stacks, `${path}[${i}].stacks`), ...(ifStatus ? { ifStatus } : {}), ...(strength ? { strength } : {}) };
   });
   const shiftList = (v: unknown, path: string) => S.arr(v, path).map((a, i) => {
     const o = S.obj(a, `${path}[${i}]`);
@@ -297,6 +298,13 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       thisTurnOnly: S.bool(st.thisTurnOnly, `${p}.thisTurnOnly`) || undefined,
       freeBasicAttacks: S.bool(st.freeBasicAttacks, `${p}.freeBasicAttacks`) || undefined,
       nextWeaponAttackPct: S.optNum(st.nextWeaponAttackPct, `${p}.nextWeaponAttackPct`),
+      nextAttackPen: S.optNum(st.nextAttackPen, `${p}.nextAttackPen`),
+      nextTurn: S.bool(st.nextTurn, `${p}.nextTurn`) || undefined,
+      nextShotRange: S.optNum(st.nextShotRange, `${p}.nextShotRange`),
+      basicDash: st.basicDash === undefined ? undefined : (() => {
+        const o = S.obj(st.basicDash, `${p}.basicDash`);
+        return { weapon: S.str(o.weapon, `${p}.basicDash.weapon`), tiles: S.num(o.tiles, `${p}.basicDash.tiles`) };
+      })(),
       parry: st.parry === undefined ? undefined : (() => {
         const o = S.obj(st.parry, `${p}.parry`);
         return { damage: S.num(o.damage, `${p}.parry.damage`), counter: S.num(o.counter, `${p}.parry.counter`) };
@@ -379,6 +387,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         los: c.los === undefined ? undefined : S.oneOf(c.los, `${p}.cone.los`, LOS),
         attack: S.bool(c.attack, `${p}.cone.attack`) || undefined,
         around: S.bool(c.around, `${p}.cone.around`) || undefined,
+        perTile: S.optNum(c.perTile, `${p}.cone.perTile`),
       };
     }
     const skill: SkillDef = {
@@ -450,7 +459,13 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       weaponRangeBonus: S.optNum(r.weaponRangeBonus, `${p}.weaponRangeBonus`),
       cooldownAfterOff: S.bool(r.cooldownAfterOff, `${p}.cooldownAfterOff`) || undefined,
       loaded: S.bool(r.loaded, `${p}.loaded`) || undefined,
-      needsOffhand: r.needsOffhand === undefined ? undefined : S.str(r.needsOffhand, `${p}.needsOffhand`),
+      maxRange: S.optNum(r.maxRange, `${p}.maxRange`),
+      lineLength: S.optNum(r.lineLength, `${p}.lineLength`),
+      dash: S.optNum(r.dash, `${p}.dash`),
+      dashDamage: S.optNum(r.dashDamage, `${p}.dashDamage`),
+      countsAsBasic: S.bool(r.countsAsBasic, `${p}.countsAsBasic`) || undefined,
+      throwsOffhand: S.bool(r.throwsOffhand, `${p}.throwsOffhand`) || undefined,
+      restoreMana: S.optNum(r.restoreMana, `${p}.restoreMana`),
       loads: r.loads === undefined ? undefined : S.str(r.loads, `${p}.loads`),
       selfStatusPerUnitHit: r.selfStatusPerUnitHit === undefined ? undefined : statusList([r.selfStatusPerUnitHit], `${p}.selfStatusPerUnitHit`)[0],
       stealthVision: S.optNum(r.stealthVision, `${p}.stealthVision`),
@@ -479,15 +494,12 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       aroundEnemy: S.bool(r.aroundEnemy, `${p}.aroundEnemy`) || undefined,
       shotsKeepMove: S.bool(r.shotsKeepMove, `${p}.shotsKeepMove`) || undefined,
       steadyRange: S.optNum(r.steadyRange, `${p}.steadyRange`),
-      deepens: r.deepens === undefined ? undefined : Object.fromEntries(entries(S.obj(r.deepens, `${p}.deepens`)).map(([st, n]) => {
-        if (!statuses[st]) fail('skills.json', `${p}.deepens.${st}`, `"${st}" is not defined in "statuses"`);
-        return [st, S.num(n, `${p}.deepens.${st}`)];
-      })),
-      opponentDamage: S.optNum(r.opponentDamage, `${p}.opponentDamage`),
-      shieldWall: r.shieldWall === undefined ? undefined : (() => {
-        const o = S.obj(r.shieldWall, `${p}.shieldWall`);
-        return { defense: S.num(o.defense, `${p}.shieldWall.defense`), max: S.num(o.max, `${p}.shieldWall.max`) };
+      attackStatus: r.attackStatus === undefined ? undefined : (() => {
+        const o = S.obj(r.attackStatus, `${p}.attackStatus`);
+        return { skill: S.str(o.skill, `${p}.attackStatus.skill`), turns: S.num(o.turns, `${p}.attackStatus.turns`) };
       })(),
+      allyDamage: S.optNum(r.allyDamage, `${p}.allyDamage`),
+      block: S.optNum(r.block, `${p}.block`),
       opportunityPin: r.opportunityPin === undefined ? undefined : statusList([r.opportunityPin], `${p}.opportunityPin`)[0],
       rerollStatus: S.bool(r.rerollStatus, `${p}.rerollStatus`) || undefined,
       allySpellStatus: r.allySpellStatus === undefined ? undefined : statusList([r.allySpellStatus], `${p}.allySpellStatus`)[0],
@@ -554,7 +566,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
         return { status: st, turns: S.num(o.turns, `${p}.aura.turns`), radius: S.num(o.radius, `${p}.aura.radius`) };
       })(),
     };
-    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'opponentDamage', 'shieldWall', 'roomToSwing', 'deepens', 'stepAttack', 'duelBonus', 'rhythm', 'shotsKeepMove', 'steadyRange',
+    const passiveOnly = ['stealthVision', 'stealthMovement', 'manaRegenMissing', 'onKillStatus', 'onKillHealPct', 'manaCostPct', 'statPct', 'injuryRatio', 'defensePerMissingHp', 'block', 'roomToSwing', 'attackStatus', 'allyDamage', 'stepAttack', 'duelBonus', 'rhythm', 'shotsKeepMove', 'steadyRange',
       'opportunityPin', 'rerollStatus', 'allySpellStatus', 'allySpellShield', 'startStealth', 'startStatus', 'stealthStrikeBonus', 'flankBonus', 'projectileResist', 'physicalResist', 'regenPct', 'surviveLethal', 'debuffImmune', 'fanatic', 'turnStatus', 'terrainCosts', 'lightFooted', 'passThrough', 'onDeathSpawn', 'aura'] as const;
     for (const f of passiveOnly) if (skill[f] !== undefined && skill.target !== 'passive') fail('skills.json', `${p}.${f}`, 'goes with target "passive"');
     if (skill.basicAttack !== undefined && (skill.basicAttack < 1 || !Number.isInteger(skill.basicAttack))) fail('skills.json', `${p}.basicAttack`, 'must be a whole number of 1 or more');
@@ -567,6 +579,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.zone && skill.target !== 'ground') fail('skills.json', `${p}.zone`, 'goes with target "ground"');
     if (skill.target === 'ground' && !skill.zone && !skill.shape && !skill.aoeRadius) fail('skills.json', `${p}.zone`, 'is required for target "ground" (or a "shape" or "aoeRadius" to hit)');
     if (skill.pierceLine && skill.target !== 'line') fail('skills.json', `${p}.pierceLine`, 'goes with target "line"');
+    if (skill.lineLength !== undefined && skill.target !== 'line') fail('skills.json', `${p}.lineLength`, 'goes with target "line"');
+    if (skill.dashDamage !== undefined && skill.dash === undefined) fail('skills.json', `${p}.dashDamage`, 'needs "dash"');
+    if (skill.dash !== undefined && !skill.charge) fail('skills.json', `${p}.dash`, 'needs "charge"');
     if (skill.cone?.attack && !skill.hits && !skill.basicAttack && !skill.applyStatus) fail('skills.json', `${p}.cone.attack`, 'needs "hits" or "applyStatus" (what the cone does)');
     if (skill.aroundEnemy && skill.target !== 'emptyTile') fail('skills.json', `${p}.aroundEnemy`, 'goes with target "emptyTile"');
     if (skill.extraTargets && skill.target !== 'unit') fail('skills.json', `${p}.extraTargets`, 'goes with target "unit"');
@@ -660,6 +675,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   }
   checkTreeLinks(skills, skillTrees, new Set(Object.values(weaponTrees).flatMap((t) => t.skills)));
   for (const s of Object.values(skills)) if (s.loads && !skills[s.loads]?.loaded) fail('skills.json', `skills.${s.id}.loads`, 'must be a skill with "loaded"');
+  for (const s of Object.values(skills)) if (s.attackStatus && !skills[s.attackStatus.skill]?.applyStatus) fail('skills.json', `skills.${s.id}.attackStatus.skill`, 'must be a skill with "applyStatus"');
   // Upgrades that use fields of the skill they replace (Blitz: Charge's range and damage). The game has no ranks yet,
   // so they take the original's rank 1; inheritFrom gives any other rank.
   for (const s of Object.values(skills)) if (s.inherits) for (const d of [s, ...(s.higherRanks ?? [])]) inheritFrom(d, skills[s.upgradeOf!]);
@@ -787,10 +803,9 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
   builtIns(Object.values(weapons), 'weapons');
   builtIns(Object.values(armors), 'armors');
   if (!Object.values(weapons).some((w) => !w.builtIn)) fail(F, 'weapons', 'must define at least one weapon');
-  // The weapon trees and the off hands their skills need, now that the equipment is read.
+  // The weapon trees, now that the equipment is read.
   for (const id of Object.keys(weaponTrees)) if (!weapons[id] || weapons[id].builtIn) fail('skills.json', `weaponTrees.${id}`, `"${id}" is not a weapon in equipment.json`);
   for (const s of Object.values(skills)) {
-    if (s.needsOffhand !== undefined && !offhands[s.needsOffhand]) fail('skills.json', `skills.${s.id}.needsOffhand`, `"${s.needsOffhand}" is not an off hand in equipment.json`);
     const free = [...Object.values(weapons), ...Object.values(offhands)].find((w) => w.skills.includes(s.id));
     if (free && Object.values(weaponTrees).some((t) => t.skills.includes(s.id))) fail('equipment.json', `${free.id}.skills`, `"${s.id}" is learned in a weapon tree, so nothing gives it for free`);
   }
@@ -893,7 +908,7 @@ function damageText(h: DamagePart): string {
     h.def ? `${pct(h.def)} ${STAT_INFO.defense.short}` : '',
     h.missingHp ? `${pct(h.missingHp)} of target's missing HP` : '',
     h.flatMagical ? `${Math.round(h.flatMagical)} Magical` : '',
-  ].filter(Boolean).join(' + ') + (h.ignoreDefense ? ' (ignores Defense)' : '');
+  ].filter(Boolean).join(' + ') + (h.ignoreDefense ? ' (ignores Armor)' : '');
 }
 
 /**
@@ -906,7 +921,15 @@ function statusText(a: { status: string; turns: number; stacks?: number; ifStatu
     const n = a.stacks ?? 1;
     return n === 1 ? `a stack of ${st.name}` : `${n} stacks of ${st.name}${st.debuff ? ' (each resisted separately)' : ''}`;
   }
-  return `${st.name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''} (${turns(a.turns)}${a.ifStatus ? `, only with ${STATUSES[a.ifStatus].name}` : ''})`;
+  return `${st.name}${a.stacks && a.stacks > 1 ? ` x${a.stacks}` : ''} (${strengthText(a)}${turns(a.turns)}${a.ifStatus ? `, only with ${STATUSES[a.ifStatus].name}` : ''})`;
+}
+
+/** What a status stronger or weaker than listed does: "-30% Armor, " (Sunder), "-2 AP, " (Concussive Slam); '' for the rest. */
+export function strengthText(a: { status: string; strength?: number }): string {
+  const { statPct, apLoss } = STATUSES[a.status];
+  if (!a.strength || a.strength === 1) return '';
+  const stats = Object.entries(statPct ?? {}).map(([k, v]) => `${(v ?? 0) > 0 ? '+' : ''}${pct((v ?? 0) * a.strength!)} ${STAT_INFO[k as keyof Stats].short}`);
+  return [...stats, ...(apLoss ? [`-${apLoss * a.strength} AP`] : [])].map((t) => `${t}, `).join('');
 }
 
 /** "+1 stack of Chilled if Chilled" / "-1 stack of Burn if burning". */
@@ -946,8 +969,9 @@ export function skillEffect(s: SkillDef): string {
   if (s.shape === 'cross') parts.push('5-tile cross');
   if (s.target === 'ground' && s.aoeRadius) parts.push(`Every unit within ${tiles(s.aoeRadius)} of the tile${s.affects === 'any' ? ' (allies too)' : ''}`);
   if (s.cone?.attack) parts.push((s.cone.radius ?? s.range) < 2 ? `The 3 tiles in front of you${s.affects === 'any' ? ' (allies too)' : ''}` : `A ${s.cone.angle}° cone ${tiles(s.cone.radius ?? s.range)} long`);
-  if (s.pierceLine) parts.push(`Every unit on the line${s.affects === 'any' ? ' (allies too)' : ''}`);
+  if (s.pierceLine) parts.push(`${s.lineLength ? `The ${s.lineLength} tiles in front of you` : 'Every unit on the line'}${s.affects === 'any' ? ' (allies too)' : ''}`);
   if (s.hits?.length) parts.push(s.hits.map(damageText).join(', then ') + (s.target === 'emptyTile' && s.aoeRadius ? ` to every unit within ${tiles(s.aoeRadius)} of where you land${s.affects === 'any' ? ' (allies too)' : ''}` : ''));
+  if (s.dashDamage) parts.push(`+${pct(s.dashDamage)} P.Atk for each tile dashed`);
   if (s.lifeSteal) parts.push(`Heals you for ${pct(s.lifeSteal)} of the damage`);
   if (s.bonusVsTag) parts.push(`x${s.bonusVsTag.mult} vs ${UNIT_TAG_NAMES[s.bonusVsTag.tag] ?? s.bonusVsTag.tag}`);
   if (s.pPenPct) parts.push(`+${s.pPenPct}% P.Pen`);
@@ -975,8 +999,9 @@ export function skillEffect(s: SkillDef): string {
     } else parts.push(statusText(a));
   }
   for (const a of s.selfStatus ?? []) {
-    const next = STATUSES[a.status].nextWeaponAttackPct;
-    parts.push(next ? `Your next weapon attack this turn: +${pct(next)} damage` : `You: ${STATUSES[a.status].name} (${turns(a.turns)})`);
+    const { nextWeaponAttackPct: next, nextAttackPen: pen, nextShotRange: further, name } = STATUSES[a.status];
+    parts.push(next ? `Your next weapon attack this turn: +${pct(next)} damage`
+      : pen ? `Your next attack this turn: ignores ${pen}% of the target's Armor${further ? `, and a shot reaches ${tiles(further)} further` : ''}` : `You: ${name} (${turns(a.turns)})`);
   }
   if (s.selfStatusPerUnitHit) {
     const st = STATUSES[s.selfStatusPerUnitHit.status];
@@ -993,7 +1018,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.pull) parts.push(`Pulls the target ${tiles(s.pull)} toward you`);
   if (s.summon) parts.push(`${s.summon.count} ${s.summon.label} ${s.summon.from === 'corpses' ? `rise where the fallen lie within ${tiles(s.summon.radius ?? 5)}${s.summon.ground ? ` (with no bodies near, ${s.summon.ground} from the earth beside you)` : ''}` : 'appear next to you'}`);
   if (s.blockedBy?.length) parts.push(`Not while it has ${s.blockedBy.map((b) => STATUSES[b].name).join(' or ')}`);
-  if (s.cone && !s.cone.attack && s.knockback) parts.unshift(`Watches a ${s.cone.angle}° arc: the first enemy to move into it takes your basic attack${s.cone.interrupt ? ', is stopped' : ''} and`);
+  if (s.cone && !s.cone.attack && s.knockback) parts.unshift(`Watches a ${s.cone.angle}° arc: the first enemy to move into it takes your basic attack${s.cone.perTile ? ` (+${pct(s.cone.perTile)} for each tile it has moved)` : ''}${s.cone.interrupt ? ', is stopped' : ''} and`);
   if (s.push) parts.push(`Push ${tiles(s.push)} in a direction you pick`);
   if (s.followUp) parts.push(`Then break away for free and charge ${s.followUp === 1 ? 'another enemy' : `${s.followUp} more enemies, one after another,`} within ${s.rangeScale !== undefined ? 'the same range' : tiles(s.range)} for the same`);
   if (s.backstab) parts.push('Only on an engaged enemy, from one of the 3 tiles behind it');
@@ -1019,10 +1044,14 @@ export function skillEffect(s: SkillDef): string {
   }
   if (s.loaded) parts.push('Starts each battle loaded; empty after a shot');
   if (s.loads) parts.push(`Readies ${SKILLS[s.loads].name} again`);
+  if (s.countsAsBasic) parts.push('Counts as a basic attack');
+  if (s.maxRange) parts.push(`At most ${tiles(s.maxRange)} away`);
+  if (s.throwsOffhand) parts.push('Once a battle; your off hand has no skills after it');
+  if (s.restoreMana) parts.push(`${pct(s.restoreMana)} of your max mana back`);
   if (s.applyStatus?.some((a) => STATUSES[a.status].bonusMove)) parts.push('The next time you use a skill of 2 AP or more this turn, or your last AP: a free move (walk, or a Movement, Leap or Teleport skill); refunded if the turn ends without it');
   if (s.teleport) parts.push(s.charge ? 'Teleport next to the target' : 'Teleport');
   else if (hasTag(s, 'leap')) parts.push(s.charge ? 'Leap next to the target' : 'Leap to the tile');
-  else if (s.charge) parts.push('Dash next to the target');
+  else if (s.charge) parts.push(s.dash ? `Dash up to ${tiles(s.dash)} to the target` : 'Dash next to the target');
   return parts.length ? parts.join(', ') : s.description;
 }
 

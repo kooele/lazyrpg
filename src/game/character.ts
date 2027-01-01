@@ -2,7 +2,7 @@ import { BASIC_SKILLS, DEFAULT_WEAPON, GEAR_DEFS, PALETTE, PASSIVE_SKILLS, QUALI
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
 import { BODY_MODELS, GEAR_KINDS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type GearKind, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
-import { applyGear, bothHands, gear, gearSkills, offhandOf } from './gear';
+import { applyGear, bothHands, gear, gearSkills } from './gear';
 import { lookFromModel } from './people';
 import { talentGrowth, talentStats } from './talent';
 
@@ -52,7 +52,7 @@ export function deriveStats(c: Character): Stats {
   const out = c.enemyType ? enemyStats(c.enemyType) : levelStats(c.level, c.talents);
   if (!c.enemyType) for (const [k, v] of Object.entries(bodyBonus(c.body))) out[k as StatKey] += v ?? 0;
   // Enemies' gear is for show and loot: it decides how they attack (a bow's modes, a weapon's skills) and what they
-  // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its Defense, means nothing to
+  // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its protection, means nothing to
   // a unit that never runs short.
   if (!c.enemyType) applyGear(out, c, { spellblade: allSkills(c).includes('spellblade') });
   out.movement = Math.max(1, out.movement);
@@ -234,10 +234,8 @@ export function allSkills(c: Character): string[] {
     // An enemy's skillIds are its loadout's extra skills (see makeEnemy).
     return [...new Set([...fromWeapon, ...def.skills, ...c.skillIds])];
   }
-  // A skill with a learned upgrade gives way to it (its points stay spent); one that needs an off hand waits for it (Shield Slam).
-  const off = offhandOf(c)?.id;
-  const usable = (id: string) => !learnedUpgrade(c, id) && (!SKILLS[id]?.needsOffhand || SKILLS[id].needsOffhand === off);
-  return [...weaponSkills, ...c.skillIds.filter(usable), ...activePassives(c), ...BASIC_SKILLS];
+  // A skill with a learned upgrade gives way to it (its points stay spent).
+  return [...weaponSkills, ...c.skillIds.filter((id) => !learnedUpgrade(c, id)), ...activePassives(c), ...BASIC_SKILLS];
 }
 
 // ---- the battle skill bar ------------------------------------------------------------
