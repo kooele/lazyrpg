@@ -405,7 +405,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     .map((q) => `+${giftPoints(Math.min(100, giftRelationship(QUALITIES[q].value, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
   add('Party', 'Gifts',
     `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(SMITHY.resale)} of its price goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}\n\nThose are for a two-handed weapon or armor. A one-handed weapon raises it by ${pct(PAIR_SPLIT.main)} of that, an off hand by ${pct(PAIR_SPLIT.off)}, as they cost less.`);
+    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}\n\nThose are for a two-handed weapon or armor. A one-handed weapon raises it by ${pct(PAIR_SPLIT.main)} of that, an off hand by ${pct(PAIR_SPLIT.off)}.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they do Minor Quests, resting when they need to, and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`

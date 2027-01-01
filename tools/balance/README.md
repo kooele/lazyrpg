@@ -152,6 +152,17 @@ Hall recruits and rivals now follow a class (`src/data/classes.ts`): their gear,
 parties are worth more. In levels of the expected party, 150 parties each: 2.5 → 2.8 at level 3, 7.5 → 8.3 at 8,
 11.3 → 12.2 at 13, 15.0 → 16.6 at 18 and 18.6 → 20.6 at 23.
 
+Off hands (0.5) were measured the same way, with 40 quests a level on the code before and after. Little changes up to level
+10. From 13 up the expected party scores about 10 points more (give or take 3 over the four levels together):
+
+| Level | 1 | 3 | 5 | 8 | 10 | 13 | 15 | 18 | 20 |
+|---|---|---|---|---|---|---|---|---|---|
+| Before | 75% | 74% | 72% | 71% | 68% | 55% | 56% | 53% | 52% |
+| After | 77% | 71% | 68% | 70% | 66% | 68% | 63% | 67% | 59% |
+
+Most of it looks to be the expected party's Cleric, who carried a Crystal and now carries a Staff (x1.2 M.Atk, so stronger
+heals and shields): with the Crystal put back, levels 13 and 18 score 59% and 53%. The shield's Guard is worth about 2 points.
+
 The full pass waits for the weapon skill trees (`docs/plans/weapon-trees.md`), which would undo it.
 
 ## Last calibration
