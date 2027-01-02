@@ -15,24 +15,36 @@ damage to everyone it catches, plus what its debuffs, buffs, healing and poison 
   of an attack when the enemy stays where it is.
 - **Stronger enemies have better skills,** not just bigger numbers: theirs are worth more next to their own attacks.
 - **Area attacks count at two targets.** Against someone standing alone they're no better than a plain attack.
-- **A skill with few uses a battle** (Regrow, Regenerate, Hedge Ward) may be worth more than the rule says each time.
+- **A skill that costs a lot of mana** (Regrow, Regenerate, Hedge Ward) may be worth more than the rule says each time.
 - **Up to level 3** nothing takes a turn away, weakens blows or rouses a whole group (a test holds them to it).
 
-## Healing and Shields Run Out
+## Mana
 
-Every heal, shield and life drain works a few times a battle, about a fifth to a third of the enemy's Health in all. Healing on a kill
-(Ghoul, Orc Warchief) has no count: it's limited by how many of the party fall.
+Every enemy has mana (`stats.mana` in `enemies.json`) and pays for its skills with it. None comes back during a battle. Nothing has a number
+of uses any more (until 0.5 heals and shields worked 2 to 5 times a battle).
 
-| Enemy | Skill | Limit |
+- **How much:** 120 + 8 a level, times what it is: 0.6 to 0.8 for brutes, beasts and a Golem, 1 for most, 1.2 to 1.4 for dragons, fiends and the
+  undead, 1.6 for a witch, a Necromancer and a Lich. That's 7 to 17 turns, for most, of every skill as often as its cooldown lets it.
+- **Basic attacks are free,** whatever the skill costs others (a Banshee's Chill Touch). So are shots with a hand bow and a Necromancer's Bone Bolt,
+  which count as one.
+- **Skills:** 10 to 25 for 1 AP (a Shield Wall 25), 20 to 35 for 2 AP up to level 15, 40 to 80 for the strongest (an Ancient Dragon's Fire Breath 80).
+- **Heals and shields cost two to three times as much,** so they still run out, sooner if it spends its mana on attacks:
+
+| Enemy (Mana) | Skill | Costs |
 |---|---|---|
-| Troll | Regenerate (200% M.Atk) | 2 uses |
-| Hydra | Regrow (10% of its Health, 2 AP) | 2 uses |
-| Outcast Witch | Hedge Ward (a shield of 30% of her Health, 1 AP) | 2 uses |
-| Werewolf | Unnatural Vigour (5% a turn) | 5 turns |
-| Vampire Spawn | Drain Bite (half the damage) | 4 heals |
-| Vampire | Drain Bite (half the damage) | 3 heals |
-| Wight | Life Drain (half the damage) | 2 heals |
-| Necromancer | Soul Drain (30% of the damage) | 2 heals |
+| Troll (300) | Regenerate (200% M.Atk) | 90 |
+| Hydra (400) | Regrow (10% of its Health) | 120 |
+| Outcast Witch (270) | Hedge Ward (a shield of 30% of her Health) | 70 |
+| Vampire Spawn (220) | Drain Bite (half the damage) | 50 |
+| Wight (290) | Life Drain (half the damage) | 70 |
+| Necromancer (370) | Soul Drain (30% of the damage) | 80 |
+| Vampire (480) | Drain Bite, its basic attack (half the damage) | 90 each time it heals |
+| Werewolf (200) | Unnatural Vigour (5% a turn) | 25 a turn |
+| Ghoul (120), Orc Warchief (240) | Feast, Bloodlust (10% on a kill) | 20, 40 a kill |
+
+- **Spawn Brood** costs 160 of a Broodmother's 260: once, in practice.
+- **In battle** (880 posted quests): enemies end with 73% of their mana left on average. Trolls and witches heal at most twice, a Vampire Spawn up to
+  four times. Long fights run dragons, Minotaurs and Wyverns dry. Parties score the same as with the old limits, within 0.3 points.
 
 ## What the Review Found
 

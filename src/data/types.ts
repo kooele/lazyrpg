@@ -7,7 +7,7 @@ export type Stats = Record<StatKey, number>;
 
 export const STAT_INFO: Record<StatKey, { name: string; short: string; description: string }> = {
   health: { name: 'Health', short: 'HP', description: 'Maximum health. The unit falls at 0.' },
-  mana: { name: 'Mana', short: 'MP', description: 'Maximum mana. (No skill costs mana yet.)' },
+  mana: { name: 'Mana', short: 'MP', description: 'Pays for skills. It does not come back during a battle, except by a few skills.' },
   pAtk: { name: 'Physical Attack', short: 'P.Atk', description: 'Power of physical skills. A skill deals a % of this as damage.' },
   mAtk: { name: 'Magic Attack', short: 'M.Atk', description: 'Power of magic skills and healing.' },
   defense: { name: 'Armor', short: 'Armor', description: 'Reduces damage taken: each point of Armor is +1% effective health.' },
@@ -619,8 +619,8 @@ export interface SkillDef {
   weaponRangeBonus?: number;
   /** Heals the user for this share of the damage its hits deal (Life Drain). */
   lifeSteal?: number;
-  /** The healing of its lifeSteal or regenPct works this many times a battle (each that heals anything counts). Leave out for no limit. */
-  healUses?: number;
+  /** With lifeSteal, regenPct or onKillHealPct: the mana each heal takes. Without that much there's no healing (the hit still lands). */
+  healMana?: number;
   /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
   pull?: number;
   /**

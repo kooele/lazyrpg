@@ -283,7 +283,7 @@ function scoreHits(battle: Battle, u: Unit, skill: SkillDef, from: Point, aim: P
       }
     }
     // Life Drain: what it heals the user counts too, when it's hurt.
-    if (skill.lifeSteal && skill.hits?.length && !friendly && battle.healsLeft(u, skill) > 0) {
+    if (skill.lifeSteal && skill.hits?.length && !friendly && battle.canHealWith(u, skill)) {
       const total = battle.previewHits(u, skill, t).reduce((a, b) => a + b, 0);
       score += Math.min(u.stats.health - u.hp, total * skill.lifeSteal) * 0.5;
     }

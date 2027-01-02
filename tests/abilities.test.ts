@@ -86,14 +86,15 @@ describe('drain, pull and summons', () => {
     expect(hs[0]).toMatchObject({ x: 5, y: 4 });
   });
 
-  it('Spawn Brood hatches two Giant Spiders next to her, once a battle', () => {
+  it('Spawn Brood hatches two Giant Spiders next to her, for most of her mana', () => {
     const { battle, fs } = fight([{ x: 9, y: 4 }], [{ type: 'spider_broodmother', at: { x: 3, y: 4 } }]);
     const ev = battle.perform(fs[0], 'spawn_brood', fs[0]);
     const spawned = battle.living('enemy').filter((u) => u !== fs[0]);
     expect(ev.filter((e) => e.type === 'summon')).toHaveLength(2);
     expect(spawned.map((u) => u.character.enemyType)).toEqual(['giant_spider', 'giant_spider']);
     expect(spawned.every((u) => Math.abs(u.x - 3) <= 1 && Math.abs(u.y - 4) <= 1 && u.acted)).toBe(true);
-    expect(battle.usesLeft(fs[0], 'spawn_brood')).toBe(0);
+    expect(fs[0].mp).toBe(fs[0].stats.mana - SKILLS.spawn_brood.mana);
+    expect(battle.canUseSkill(fs[0], 'spawn_brood')).toBe(false); // not enough for another
   });
 
   it('Raise Dead brings skeletons up where the fallen lie, each body once', () => {
@@ -407,37 +408,77 @@ describe('enemies use what they have', () => {
     expect(next('giant_crab')).toEqual(['shell_up', 'crushing_grip']);
   });
 
-  it('healing and shields run out: no enemy can outlast a party by them', () => {
-    // Every heal, shield, drain and regeneration an enemy has works a few times a battle (or only on a kill).
-    for (const e of Object.values(ENEMIES)) for (const id of new Set([...e.skills, ...e.loadouts.flatMap((l) => l.skills)])) {
-      const s = SKILLS[id];
-      if (s.heal || s.shield) expect(s.uses, `${e.id}: ${id}`).toBeLessThanOrEqual(3);
-      if (s.lifeSteal || s.regenPct) expect(s.healUses, `${e.id}: ${id}`).toBeLessThanOrEqual(5);
+  it('enemies pay for their skills with mana: basic attacks are free, heals and shields cost the most, and no skill has a number of uses', () => {
+    for (const e of Object.values(ENEMIES)) {
+      expect(e.stats.mana, e.id).toBeGreaterThan(0);
+      for (let seed = 0; seed < 4; seed++) {
+        const u = makeUnit(makeEnemy(e.id, e.level, makeRng(seed)), 'enemy', { x: 5, y: 4 });
+        const battle = new Battle(openMap(), [makeUnit(hero(), 'player', { x: 1, y: 1 }), u], makeRng(1), NO_FOG);
+        expect(u.mp, e.id).toBe(e.stats.mana);
+        const costs = battle.skillIds(u).map((id) => ({ id, s: SKILLS[id], mana: battle.skillMana(u, SKILLS[id]) }));
+        expect(battle.skillMana(u, battle.basicAttack(u)), e.id).toBe(0);
+        for (const { id, s, mana } of costs) {
+          const at = `${e.id}: ${id}`;
+          expect(s.uses, at).toBeUndefined();
+          const heals = !!(s.heal || s.shield || s.lifeSteal || s.regenPct || s.onKillHealPct);
+          // What heals takes mana, from the skill or as it heals; a dear skill, but one it can pay for at least twice.
+          if (heals) {
+            expect(mana + (s.healMana ?? 0), at).toBeGreaterThan(0);
+            expect(2 * (mana + (s.healMana ?? 0)), at).toBeLessThanOrEqual(e.stats.mana);
+          }
+          if (s.target !== 'passive') for (const o of costs) if ((s.heal || s.shield || s.lifeSteal) && mana && !(o.s.heal || o.s.shield || o.s.lifeSteal || o.s.summon)) expect(mana, `${at} over ${o.id}`).toBeGreaterThanOrEqual(1.9 * o.mana);
+          // Any other skill is paid for, but for free shots (a hand bow's count as basic attacks) and plain attacks (1-turn cooldown).
+          if (!heals && s.target !== 'passive' && s.cooldown > 1 && id !== battle.basicAttack(u).id) expect(mana, at).toBeGreaterThan(0);
+        }
+      }
     }
-    // A hurt hydra regrows twice, then bites.
+  });
+
+  it('out of mana: a hydra can only bite, a vampire bites without healing, a werewolf stops mending', () => {
+    // A hurt hydra regrows while it can pay, then bites.
     const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type: 'hydra', at: { x: 5, y: 4 } }]);
+    const [hydra] = fs;
+    const regrows = Math.floor(hydra.stats.mana / SKILLS.regrow.mana);
     const used: string[] = [];
-    for (let i = 0; i < 4; i++) {
-      fs[0].hp = Math.round(fs[0].stats.health * 0.5);
-      fs[0].cooldowns = { venom_spray: 3 };
-      fs[0].ap = 3;
-      fs[0].acted = false;
-      used.push(...turnOf(battle, fs[0]));
+    for (let i = 0; i < regrows + 2; i++) {
+      hydra.hp = Math.round(hydra.stats.health * 0.5);
+      hydra.cooldowns = { venom_spray: 3 };
+      hydra.ap = 3;
+      hydra.acted = false;
+      used.push(...turnOf(battle, hydra));
     }
-    expect(used).toEqual(['regrow', 'regrow', 'many_heads', 'many_heads']);
-    expect(battle.usesLeft(fs[0], 'regrow')).toBe(0);
-    // A vampire's bite still hurts once it has drunk its fill.
+    expect(used).toEqual([...Array<string>(regrows).fill('regrow'), 'many_heads', 'many_heads']);
+    expect(hydra.mp).toBe(hydra.stats.mana - regrows * SKILLS.regrow.mana);
+    expect(battle.canUseSkill(hydra, 'regrow')).toBe(false);
+    // A vampire's bite is its basic attack: free, and it still hurts once there's no mana left to heal by it.
     const v = fight([{ x: 6, y: 4 }], [{ type: 'vampire', at: { x: 5, y: 4 } }]);
-    const gained = Array.from({ length: 5 }, () => {
-      v.fs[0].hp = 1000;
-      v.fs[0].cooldowns = {};
-      v.fs[0].ap = 3;
+    const [vampire] = v.fs;
+    vampire.mp = 2 * SKILLS.drain_bite_great.healMana! + 10;
+    const gained = Array.from({ length: 4 }, () => {
+      Object.assign(vampire, { hp: 1000, cooldowns: {}, ap: 3 });
       v.hs[0].hp = 5000;
-      v.battle.perform(v.fs[0], 'drain_bite_great', { x: 6, y: 4 });
+      v.battle.perform(vampire, 'drain_bite_great', { x: 6, y: 4 });
       expect(v.hs[0].hp).toBeLessThan(5000);
-      return v.fs[0].hp > 1000;
+      return vampire.hp > 1000;
     });
-    expect(gained).toEqual([true, true, true, false, false]);
+    expect(gained).toEqual([true, true, false, false]);
+    expect(vampire.mp).toBe(10);
+    // Unhurt, a heal would do nothing: it costs nothing either.
+    Object.assign(vampire, { hp: vampire.stats.health, mp: 100, cooldowns: {}, ap: 3 });
+    v.battle.perform(vampire, 'drain_bite_great', { x: 6, y: 4 });
+    expect(vampire.mp).toBe(100);
+    // Unnatural Vigour takes mana each turn it heals.
+    const w = fight([{ x: 9, y: 4 }], [{ type: 'werewolf', at: { x: 2, y: 4 } }]);
+    const [wolf] = w.fs;
+    wolf.mp = SKILLS.unnatural_vigour.healMana! + 5;
+    const mended = [0, 1].map(() => {
+      w.battle.endPhase(); // (the fight starts on the enemy's turn)
+      wolf.hp = 500;
+      w.battle.endPhase();
+      return wolf.hp > 500;
+    });
+    expect(mended).toEqual([true, false]);
+    expect(wolf.mp).toBe(5);
   });
 
   it('a caster spends all its AP: a spell and a 1 AP spell standing still, two 1 AP spells when no bigger one is ready', () => {

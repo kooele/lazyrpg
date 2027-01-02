@@ -1221,7 +1221,7 @@ describe('enemies', () => {
     expect(allSkills(witch.character)).not.toContain('fireball');
   });
 
-  it("no enemy uses an adventurer's skill: skill-tree skills, passives and mana-costing weapon skills are the adventurers' alone", () => {
+  it("no enemy uses an adventurer's skill: skill-tree skills, passives and weapon skills that cost mana are the adventurers' alone", () => {
     const adventurers = new Set([...SKILL_TREES.flatMap((t) => t.skills), ...BASIC_SKILLS, ...PASSIVE_SKILLS]);
     for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (SKILLS[id].mana || SKILLS[id].higherRanks) adventurers.add(id);
     for (const e of Object.values(ENEMIES)) {
@@ -1229,7 +1229,6 @@ describe('enemies', () => {
       for (let seed = 0; seed < 6; seed++) {
         for (const id of allSkills(makeEnemy(e.id, e.level, makeRng(seed)))) {
           expect(adventurers.has(id), `${e.id}: ${id}`).toBe(false);
-          expect(SKILLS[id].mana ?? 0, `${e.id}: ${id}`).toBe(0);
         }
       }
     }

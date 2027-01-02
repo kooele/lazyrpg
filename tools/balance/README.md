@@ -281,6 +281,8 @@ Known gaps:
 
 - **Explore wasn't longer** at first: a Dash makes up for the bigger map. Since then an area has to be mapped with Map Area (2 AP), not just
   seen. Its numbers were fitted again on 967 battles (average ×0.74), and on 400 new quests it takes **16.4 rounds** (p90 25) and scores 67% where 70% is wanted.
+- **Enemies pay with mana since** (`docs/plans/enemy-skills.md`), in place of numbers of uses: the same 880 quests score the same (+0.1 points, give or take
+  0.1), and so do the healers' own groups, so nothing was fitted again.
 - **Rival A-rank parties** are about a level weaker than before all this (15.5 on average over 24 two-year runs, from 16.6).
 - **Levels 1, 3 and 4** run 6 or 7 points hard.
 - **Trolls** (67% where 51% is wanted) and **Death Knights** (57% for 46%) run easy, a **Haunting** (52% for 76%), **Wyverns** (40% for 51%) and a **Skeleton

@@ -1837,7 +1837,11 @@ export class BattleScene extends Phaser.Scene {
     if (tags.length) effects.push(`Tags: ${tags.join(', ')}`);
     const passives = b.passives(u).map((p) => p.name);
     if (passives.length) effects.push(`Passives: ${passives.join(', ')}`);
-    if (u.team === 'enemy') effects.push(`Skills: ${b.skillIds(u).map((id) => b.skillFor(u, SKILLS[id]).name).join(', ')}`);
+    // (An enemy's with what they cost it: whether it can still pay shows beside its Health.)
+    if (u.team === 'enemy') effects.push(`Skills: ${b.skillIds(u).map((id) => {
+      const mana = b.skillMana(u, b.def(u, id));
+      return `${b.skillFor(u, SKILLS[id]).name}${mana ? ` (${mana} MP)` : ''}`;
+    }).join(', ')}`);
     return effects.join(', ');
   }
 

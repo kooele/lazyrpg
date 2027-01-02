@@ -46,7 +46,7 @@ function worthNow(b: Battle, u: Unit, skill: SkillDef): { damage: number; rest: 
           rest += lands * debuffWorth(b, u, t, a.status, a.turns, n, a.strength);
         } else if (t.team === u.team && !def.debuff) rest += buffValue(b, u, skill, from, t, a.status, a.turns);
       }
-      if (skill.lifeSteal && b.healsLeft(u, skill) > 0) rest += Math.min(u.stats.health - u.hp, dealt * skill.lifeSteal) * 0.5;
+      if (skill.lifeSteal && b.canHealWith(u, skill)) rest += Math.min(u.stats.health - u.hp, dealt * skill.lifeSteal) * 0.5;
       if (skill.heal && t === u) rest += Math.min(u.stats.health - u.hp, b.healAmount(u, skill, u));
       if (skill.shield && t === u) rest += b.shieldAmount(u, skill, u) * 0.5;
     }

@@ -70,8 +70,8 @@ function bestHit(b: Battle, m: Unit, t: Unit, fresh = false): number {
   return best;
 }
 
-/** The skills an enemy stays up with: its own heals, drains and shields, and passive regeneration, as long as they have uses left. */
-const sustainSkills = (b: Battle, t: Unit) => b.skillIds(t).map((id) => b.def(t, id)).filter((s) => b.usesLeft(t, s.id) !== 0 && b.healsLeft(t, s) > 0 && ((s.heal && s.affects !== 'enemy') || s.shield || s.lifeSteal || s.regenPct));
+/** The skills an enemy stays up with: its own heals, drains and shields, and passive regeneration, as long as it has the mana (and uses) for them. */
+const sustainSkills = (b: Battle, t: Unit) => b.skillIds(t).map((id) => b.def(t, id)).filter((s) => b.usesLeft(t, s.id) !== 0 && t.mp >= b.skillMana(t, s) && b.canHealWith(t, s) && ((s.heal && s.affects !== 'enemy') || s.shield || s.lifeSteal || s.regenPct));
 
 /** What a hit of `t`'s with this skill comes to before anyone's Defense. */
 const rawHit = (s: SkillDef, t: Unit) => (s.hits ?? []).reduce((x, h) => x + (h.pAtk ?? 0) * t.stats.pAtk + (h.mAtk ?? 0) * t.stats.mAtk, 0);

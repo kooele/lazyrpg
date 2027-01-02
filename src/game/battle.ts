@@ -544,8 +544,6 @@ function scaleHits(hits: DamagePart[], m: number): DamagePart[] {
 }
 
 /** `hits` ignoring `pen`% more of the target's Armor (Focus, Aim). */
-/** Where a unit's count of what a skill's healing has done is kept (Unit.used), beside its uses. */
-const healKey = (s: SkillDef) => `${s.id}:heal`;
 
 const withPen = (hits: DamagePart[], pen: number): DamagePart[] => (pen ? hits.map((h) => ({ ...h, pen: combinePenPct(h.pen ?? 0, pen) })) : hits);
 
@@ -763,9 +761,13 @@ export class Battle {
     return pct || less ? Math.ceil(base * pctFactor([pct, less]) - EPS) : base;
   }
 
-  /** A skill's mana cost for `u` (see manaCost), less Manaflow's share for the first spell after moving. */
+  /**
+   * A skill's mana cost for `u` (see manaCost), less Manaflow's share for the first spell after moving. An enemy's basic
+   * attack is free, whatever that skill costs others (a Banshee's Chill Touch).
+   */
   skillMana(u: Unit, skill: SkillDef): number {
-    return skill.mana && !u.character.enemyType ? this.costs(u, skill.mana, this.manaflow(u, skill)) : 0;
+    if (!skill.mana || (u.character.enemyType && this.isBasic(u, skill))) return 0;
+    return this.costs(u, skill.mana, this.manaflow(u, skill));
   }
 
   /** What Manaflow takes off `skill` now (-0.25, or 0): `u` has moved since its last spell, or is planning to (see asIfAt). */
@@ -1246,9 +1248,9 @@ export class Battle {
     return max === undefined ? undefined : Math.max(0, max - (u.used[skillId] ?? 0));
   }
 
-  /** How many more times this battle the healing of a skill works (Drain Bite's, Unnatural Vigour's): Infinity without a limit. */
-  healsLeft(u: Unit, skill: SkillDef): number {
-    return skill.healUses === undefined ? Infinity : Math.max(0, skill.healUses - (u.used[healKey(skill)] ?? 0));
+  /** Has `u` the mana for the healing that comes with a skill (healMana: a Vampire's bite, Unnatural Vigour), once the skill itself is paid for? */
+  canHealWith(u: Unit, skill: SkillDef): boolean {
+    return !skill.healMana || u.mp - (skill.target === 'passive' ? 0 : this.skillMana(u, skill)) >= skill.healMana;
   }
 
   /** Off cooldown, loaded (Hand Bow Shot), enough mana, uses left, and not blocked by a disabled weapon. */
@@ -2293,7 +2295,7 @@ export class Battle {
     let range = 0;
     for (const id of this.skillIds(u)) {
       const s = this.def(u, id);
-      if (!this.isHostile(s) || !this.readyNextTurn(u, id)) continue;
+      if (!this.isHostile(s) || !this.readyNextTurn(u, id) || u.mp < this.skillMana(u, s)) continue;
       const r = this.maxReach(u, s);
       if (!skill || r > range) {
         skill = s;
@@ -4233,8 +4235,10 @@ export class Battle {
         events.push({ type: 'passive', target: killer.uid, name: sk.name, text: def.stealth ? 'Stealthed' : def.ownTurnOnly ? 'Extra Attack' : def.name });
       }
       if (sk.onKillHealPct) {
+        if (!this.canHealWith(killer, sk)) continue;
         const hp = Math.min(killer.stats.health - killer.hp, Math.round(killer.stats.health * sk.onKillHealPct));
         killer.hp += hp;
+        if (hp) killer.mp -= sk.healMana ?? 0;
         events.push({ type: 'passive', target: killer.uid, name: sk.name, text: hp ? `+${hp} HP` : sk.name });
       }
     }
@@ -4643,12 +4647,12 @@ export class Battle {
         events.push(...this.dealHit(u, t, part, 'skill', hitKind(used), used.pPenPct ?? 0));
       }
       // Life Drain: the user heals for a share of the damage its hits dealt.
-      if (used.lifeSteal && u.alive && this.healsLeft(u, used) > 0) {
+      if (used.lifeSteal && u.alive && u.mp >= (used.healMana ?? 0)) {
         const dealt = events.slice(before).reduce((n, e) => n + (e.type === 'damage' && e.target === t.uid && e.source === u.uid ? e.amount : 0), 0);
         const amount = Math.min(u.stats.health - u.hp, Math.round(dealt * used.lifeSteal));
         if (amount > 0) {
           u.hp += amount;
-          if (used.healUses) u.used[healKey(used)] = (u.used[healKey(used)] ?? 0) + 1;
+          u.mp -= used.healMana ?? 0;
           events.push({ type: 'heal', source: u.uid, target: u.uid, amount });
         }
       }
@@ -5323,11 +5327,11 @@ export class Battle {
     for (const sk of this.passives(u)) {
       if (!u.alive) break;
       if (sk.regenPct) {
-        const blocked = u.regenBlocked || this.healsLeft(u, sk) <= 0;
+        const blocked = u.regenBlocked || !this.canHealWith(u, sk);
         const amount = blocked ? 0 : Math.min(u.stats.health - u.hp, Math.round(u.stats.health * sk.regenPct));
         if (amount > 0) {
           u.hp += amount;
-          if (sk.healUses) u.used[healKey(sk)] = (u.used[healKey(sk)] ?? 0) + 1;
+          u.mp -= sk.healMana ?? 0;
           events.push({ type: 'passive', target: u.uid, name: sk.name, text: `+${amount} HP` });
         }
       }
