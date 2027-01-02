@@ -95,6 +95,7 @@
     "allySpellStatus": "Passives: { status, turns }: allies the unit uses a supporting Mage spell on (not itself) get this status (Surge).",
     "allySpellShield": "Passives: { mAtk, turns } (or maxHpPct, missingHpPct): the same allies get this shield, on top of any other (Surge: 20% M.Atk).",
     "stabilize": "true = aimed at an ally who is bleeding out next to the user: they stop bleeding, and live (Stabilize). Never on the skill bar: it has a button in battle.",
+    "mapsArea": "true = puts every tile the user sees on the map of an Explore quest (Map Area). Never on the skill bar: it has a button in battle.",
     "injuryRatio": "Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5 = half the injury).",
     "defensePerMissingHp": "Passives: + this share of the unit's base Armor (from its stats) per share of missing HP, as a flat bonus before percentage changes (Iron Will: 1 = +1% of base Armor per 1% missing Health).",
     "stealEngagement": "Engage skills: the target may already be engaged with someone else; that engagement breaks and the user takes its place (Engage).",
@@ -464,6 +465,12 @@
       "tags": [],
       "target": "unit", "affects": "ally", "range": 1.5, "minRange": 0, "cooldown": 0, "ap": 2,
       "stabilize": true
+    },
+    "map_area": {
+      "name": "Map Area", "description": "Basic ability, on Explore quests only. Put everything you can see on the map.",
+      "tags": [],
+      "target": "self", "affects": "ally", "range": 0, "cooldown": 0, "ap": 2,
+      "mapsArea": true
     },
     "magic_bolt": {
       "name": "Magic Bolt", "description": "Fire a bolt of physical and magical power at an enemy.",
@@ -1603,7 +1610,7 @@
 
   },
 
-  "basicSkills": ["overwatch", "dash", "stabilize"],
+  "basicSkills": ["overwatch", "dash", "stabilize", "map_area"],
 
   "passives": {
     "levels": [5, 10, 15, 20],

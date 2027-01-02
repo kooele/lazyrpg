@@ -508,6 +508,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
       allySpellStatus: r.allySpellStatus === undefined ? undefined : statusList([r.allySpellStatus], `${p}.allySpellStatus`)[0],
       allySpellShield: r.allySpellShield === undefined ? undefined : shieldDef(r.allySpellShield, `${p}.allySpellShield`),
       stabilize: S.bool(r.stabilize, `${p}.stabilize`) || undefined,
+      mapsArea: S.bool(r.mapsArea, `${p}.mapsArea`) || undefined,
       lifeSteal: S.optNum(r.lifeSteal, `${p}.lifeSteal`),
       healUses: S.optNum(r.healUses, `${p}.healUses`),
       pull: S.optNum(r.pull, `${p}.pull`),
@@ -601,6 +602,7 @@ export function parseContent(skillsData: unknown, equipmentData: unknown): GameC
     if (skill.stealEngagement && !(skillTags as string[]).includes('engage')) fail('skills.json', `${p}.stealEngagement`, 'goes with the "engage" tag');
     if (skill.bounce && (skill.target !== 'unit' || !skill.hits)) fail('skills.json', `${p}.bounce`, 'goes with target "unit" and "hits"');
     if (skill.stabilize && (skill.target !== 'unit' || skill.affects !== 'ally')) fail('skills.json', `${p}.stabilize`, 'goes with target "unit" and affects "ally"');
+    if (skill.mapsArea && skill.target !== 'self') fail('skills.json', `${p}.mapsArea`, 'goes with target "self"');
     if (skill.zone?.delayed && !skill.zone.hit) fail('skills.json', `${p}.zone.hit`, 'is required for a delayed zone (its strike)');
     return skill;
   }
@@ -1033,6 +1035,7 @@ export function skillEffect(s: SkillDef): string {
   if (s.engageWithin) parts.push(s.engageWithin <= 1.5 ? 'Engages an adjacent target' : `Engages a target within ${tiles(s.engageWithin)}`);
   if (s.step) parts.push('Disengage for free and step up to 1 tile');
   if (s.cleanse) parts.push('Removes all debuffs');
+  if (s.mapsArea) parts.push('Maps every tile you can see, on an Explore quest');
   if (s.stabilize) parts.push('Stops the bleeding of an ally who fell next to you: they stay down, but they live');
   if (s.toggleStatus) {
     const st = STATUSES[s.toggleStatus];

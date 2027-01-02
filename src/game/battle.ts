@@ -188,8 +188,6 @@ export interface Unit {
   waypoint?: Point;
   /** A wandering enemy's group (Explore): it roams near the rest of its group. */
   group?: number;
-  /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
-  exploredByMove?: string[];
   /** Which wave of a raid it comes in (0, or unset: there from the start; see BattleOptions.waves). */
   wave?: number;
   /** AP its walking took this turn (a move, a Dash), given back by an undo. */
@@ -219,7 +217,7 @@ export interface BattleOptions {
   enemyKnowsDeployment?: boolean;
   /** Bundles to collect (Collect Resources): a party member picks one up by walking onto its tile. */
   bundles?: readonly Point[];
-  /** Track the tiles the party has seen (Explore): Battle.explored, out of Battle.explorable. */
+  /** There's an area to map (Explore), with Map Area: Battle.mapped, out of Battle.mappable. */
   explore?: boolean;
   /**
    * Defense: the village's tiles, and what each raider standing on one carries off at the end of a round while no
@@ -305,6 +303,8 @@ export type BattleEvent =
   | { type: 'bleeding'; target: string; turns: number; health: number; fell: boolean }
   /** Someone bleeding out was stabilized by an ally (`source`). */
   | { type: 'stabilized'; source: string; target: string; health: number }
+  /** Explore: `source` mapped `tiles` more tiles (Map Area); `done`: the share of the area mapped now. */
+  | { type: 'mapped'; source: string; tiles: number; done: number }
   /** A party member died: they bled out, or the fall left them no Health. */
   | { type: 'died'; target: string };
 
@@ -652,10 +652,10 @@ export class Battle {
   collected = 0;
   /**
    * Explore: the tiles that count (passable and reachable from where the party starts, ignoring units), and those of
-   * them the party has seen so far. Empty unless options.explore.
+   * them the party has mapped so far (Map Area). Empty unless options.explore.
    */
-  readonly explorable = new Set<string>();
-  readonly explored = new Set<string>();
+  readonly mappable = new Set<string>();
+  readonly mapped = new Set<string>();
   /** Defense: the village's tiles, and how much of it (0-1) raiders have carried off. */
   readonly village = new Set<string>();
   plundered = 0;
@@ -679,8 +679,7 @@ export class Battle {
     for (const p of options.village ?? []) this.village.add(key(p.x, p.y));
     const start = units.find((u) => u.team === 'player');
     if (options.explore && start) {
-      for (const k of reachableTiles(map, start)) this.explorable.add(k);
-      this.explore();
+      for (const k of reachableTiles(map, start)) this.mappable.add(k);
     }
     // Hidden traits in effect from the start: stats set as the unit was made, Slow to Anger's slow start, and a Loyal
     // member fighting alongside the party leader.
@@ -984,7 +983,7 @@ export class Battle {
 
   /**
    * Run `fn` as if `u` stood on `p`, for the stats that go by who stands next to whom (Spacing): what a planned move
-   * would change. Everything else (range, sight, who is in the way) still goes by where it really stands.
+   * would change, and what Map Area would add. Everything else (range, sight, who is in the way) still goes by where it really stands.
    */
   asIfAt<T>(u: Unit, p: Point, fn: () => T): T {
     const before = this.supposed.get(u.uid);
@@ -1886,6 +1885,7 @@ export class Battle {
     if (skill.target === 'move') return this.canDash(u);
     if (skill.switchMode) return !!this.modesOf(u);
     if (skill.stabilize) return this.bleeding(u.team).length > 0;
+    if (skill.mapsArea) return this.newToMap(u).length > 0;
     return true;
   }
 
@@ -2394,7 +2394,6 @@ export class Battle {
       u.bonusMove = false;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
-    if (!again) u.exploredByMove = [];
     const flowBefore = again ? u.flowBefore : u.flow;
     const route = this.routeTo(u, dest, avoidWatch, reach);
     u.bonusMove = false; // spent (the route above was worked out with its share of the Movement)
@@ -2402,7 +2401,6 @@ export class Battle {
     const result = this.walk(u, route);
     u.flowBefore = flowBefore;
     if (lean.length) result.triggers.unshift({ index: 0, events: lean });
-    (u.exploredByMove ??= []).push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
     if (sightBefore && foesBefore) {
@@ -2523,8 +2521,6 @@ export class Battle {
         u.locked = true;
         (result.pickups ??= []).push(result.path.length - 1);
       }
-      // Explore: what the party sees from every tile on the way counts, not only where it stops.
-      if (u.team === 'player' && this.explorable.size) (u.exploredByMove ??= []).push(...this.explore());
       // A calm enemy that sees the mover on the way is alerted there and then (and the move can't be undone).
       if (u.team === 'player') {
         const alerts = this.alertOnSight([u]);
@@ -2635,8 +2631,6 @@ export class Battle {
     u.ap += u.walkAp ?? 1;
     u.walkAp = undefined;
     u.undoBlock = undefined;
-    for (const k of u.exploredByMove ?? []) this.explored.delete(k);
-    u.exploredByMove = undefined;
     u.flow = u.flowBefore;
     this.undosLeft[u.team] -= 1;
   }
@@ -3198,17 +3192,20 @@ export class Battle {
     return u.team === team || !this.rules.vision.enabled || this.isRevealed(u) || this.visibleTiles(team).has(key(u.x, u.y));
   }
 
-  /** Explore: add the explorable tiles the party sees now to `explored`. The ones new to it. */
-  explore(): string[] {
-    if (!this.explorable.size) return [];
-    const added: string[] = [];
-    for (const k of this.visibleTiles('player')) {
-      if (this.explorable.has(k) && !this.explored.has(k)) {
-        this.explored.add(k);
-        added.push(k);
+  /** Explore: the tiles Map Area would add to the map from where `u` stands (or is supposed to: see asIfAt): those it sees itself that count and aren't on it yet. */
+  newToMap(u: Unit): string[] {
+    if (!this.mappable.size) return [];
+    const r = this.stat(u, 'vision');
+    const R = Math.ceil(r);
+    const at = this.placeOf(u);
+    const out: string[] = [];
+    for (let y = Math.max(0, at.y - R); y <= Math.min(this.map.height - 1, at.y + R); y++) {
+      for (let x = Math.max(0, at.x - R); x <= Math.min(this.map.width - 1, at.x + R); x++) {
+        const k = key(x, y);
+        if (this.mappable.has(k) && !this.mapped.has(k) && withinRange(dist(at, { x, y }), r) && hasLineOfSight(this.map, at, { x, y })) out.push(k);
       }
     }
-    return added;
+    return out;
   }
 
   /**
@@ -3216,7 +3213,6 @@ export class Battle {
    * a remembered spot that is in sight again but empty of that unit is forgotten, and so are fallen units.
    */
   updateSightings(): void {
-    this.explore();
     for (const team of ['player', 'enemy'] as const) {
       const memory = this.lastSeen[team];
       for (const f of this.units) {
@@ -4292,6 +4288,7 @@ export class Battle {
     if (u.mp < this.skillMana(u, skill) && !switchingOff) throw new Error(`${skill.name} needs ${this.skillMana(u, skill)} mana`);
     if (this.usesLeft(u, skillId) === 0 && !switchingOff) throw new Error(`${skill.name} has no uses left this battle`);
     if (!this.isUsable(u, skillId)) throw new Error(`${skill.name} needs a weapon`);
+    if (skill.mapsArea && !this.newToMap(u).length) throw new Error('Nothing new to map from here');
     const block = this.engagementBlock(u, skill, tile);
     if (block) throw new Error(block);
     if (!this.canTarget(u, skill, tile)) throw new Error('Target out of range');
@@ -4311,6 +4308,13 @@ export class Battle {
     const fail = skill.toggleStatus ? null : this.shockFail(u, skill.name);
     if (fail) {
       events.push(fail, ...this.payFor(u, skillId, true, ap));
+      return events;
+    }
+    // Map Area: what it sees goes on the map, and that's all it does.
+    if (skill.mapsArea) {
+      const tiles = this.newToMap(u);
+      for (const k of tiles) this.mapped.add(k);
+      events.push({ type: 'mapped', source: u.uid, tiles: tiles.length, done: this.mapped.size / this.mappable.size }, ...this.payFor(u, skillId, true, ap));
       return events;
     }
     const origin = { x: u.x, y: u.y };

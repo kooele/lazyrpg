@@ -574,6 +574,8 @@ export interface SkillDef {
   allySpellShield?: NonNullable<SkillDef['shield']>;
   /** Stops the bleeding of a fallen ally next to the user (Stabilize): aimed at the body, and never on the skill bar. */
   stabilize?: boolean;
+  /** Puts what the unit sees on the map of an Explore quest (Map Area). Never on the skill bar. */
+  mapsArea?: boolean;
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
   /** Passives: +this share of Armor per share of missing HP (Iron Will: 1 = +1% per 1%). */

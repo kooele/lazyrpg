@@ -526,7 +526,7 @@ function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Optio
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!battle.isUsable(u, id) || battle.apCost(u, skill) > ap || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.stabilize) continue;
+    if (!battle.isUsable(u, id) || battle.apCost(u, skill) > ap || (battle.apCost(u, skill) === 0) !== wantFree || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.stabilize || skill.mapsArea) continue;
     // Running away: nothing that carries it back toward its foes (a Pounce, a charge, a leap).
     if (movesUser(skill) && (fleeing ??= wantsToFlee(battle, u))) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
@@ -675,7 +675,7 @@ function workBestActionOn(battle: Battle, u: Unit, from: Point, aims: Set<string
   let best: { action: AiAction; score: number } | null = null;
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
-    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield || skill.stabilize) continue;
+    if (!battle.isUsable(u, id) || !battle.canPay(u, skill) || battle.apCost(u, skill) === 0 || (skill.cone && !skill.cone.attack) || (skill.teleport && !skill.charge) || skill.target === 'move' || skill.target === 'passive' || skill.shield || skill.stabilize || skill.mapsArea) continue;
     for (const aim of aimPoints(battle, u, skill, from)) {
       if (!aims.has(key(aim.x, aim.y)) || !battle.canAim(u, skill, aim, from)) continue;
       const score = scoreSkill(battle, u, skill, from, aim) - chargeRisk(battle, u, skill, from, aim);

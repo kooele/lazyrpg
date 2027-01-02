@@ -4,7 +4,7 @@
 //   - Subjugation, Bounty Hunt and Assault: an escape earns less than a kill (half, or nothing), so anyone who can hit an enemy that's running hits it, and
 //     a member not engaged goes to cut the nearest runner off from its way out (chaseRunners).
 //   - Subjugation and Bounty Hunt: while it knows of no enemy, the party looks for them where it hasn't been yet (search).
-//   - Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the nearest unexplored tile;
+//   - Explore: while no foe it knows of is within ENGAGE tiles, each member goes where there's most to map and maps it (chart);
 //     otherwise it fights. Collect Resources: the same, but together: all go for one item after another, and a foe near
 //     anyone is everyone's fight. Once every enemy is gone the rest is free (the game lets
 //     the party stay and finish), so the quest counts as done.
@@ -19,7 +19,7 @@ import type { QuestType } from '../../src/data/types';
 import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, isCalm, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { MOVEMENT_PER_TILE, SIDES, dist, hasLineOfSight, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
+import { MOVEMENT_PER_TILE, SIDES, dist, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
 import { OBJECTIVES, applyFoeTraits, payoutShare, questMap } from '../../src/game/objective';
 import { actingOrder, partyTactics } from './tactics';
 import { HEALTH_WEIGHT, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
@@ -148,6 +148,53 @@ function odds(b: Battle): number {
   return (left(party) / lost('player')) / (left(foes) / lost('enemy'));
 }
 
+/** Of `tiles`, the one Map Area would add most to the map from (of equals, the first), and how many tiles. */
+function mostToMap(b: Battle, u: Unit, tiles: Point[]): { t: Point; n: number } | null {
+  let best: { t: Point; n: number } | null = null;
+  for (const t of tiles) {
+    const n = b.asIfAt(u, t, () => b.newToMap(u).length);
+    if (n && (!best || n > best.n)) best = { t, n };
+  }
+  return best;
+}
+
+/** As much as Map Area usually adds on new ground: worth a turn. */
+const GOOD_MAP = 45;
+/** With less than that in reach, it still maps this much rather than walk on. */
+const SOME_MAP = 15;
+
+/**
+ * Explore, with nobody near: `u` moves where there's most to map and maps it. If that's little, it goes on (a Dash too) to
+ * where there's more, if a double move gets it there, or else toward the nearest ground that isn't mapped.
+ */
+function chart(b: Battle, u: Unit): void {
+  const free = (ks: Iterable<string>) => [...ks].map(tileOf).filter((p) => !b.unitAt(p.x, p.y) || (p.x === u.x && p.y === u.y));
+  const reach = b.reachable(u);
+  const here = b.canMove(u) ? free([...reach].filter(([, i]) => !i.hazards).map(([k]) => k)) : [{ x: u.x, y: u.y }];
+  const needed = Math.ceil(b.mappable.size * OBJECTIVES.explore.fullAt) - b.mapped.size;
+  const best = mostToMap(b, u, here);
+  const use = () => {
+    if (best!.t.x !== u.x || best!.t.y !== u.y) b.move(u, best!.t);
+    if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+  };
+  if (best && best.n >= Math.min(GOOD_MAP, needed)) return use();
+  const far = b.dashReach(u, reach);
+  const there = mostToMap(b, u, free(far.keys()));
+  if (there && there.n > Math.max(GOOD_MAP / 2, 1.5 * (best?.n ?? 0))) {
+    const { via } = far.get(key(there.t.x, there.t.y))!;
+    if (via) b.move(u, via);
+    if (u.alive && !b.outcome() && b.canDash(u) && b.reachable(u).has(key(there.t.x, there.t.y))) b.dash(u, there.t);
+    return;
+  }
+  if (best && best.n >= SOME_MAP) return use();
+  for (let i = 0; i < 2 && u.alive && !b.outcome() && b.walkCost(u); i++) {
+    if (i && foeNear(b, u)) break;
+    stepToward(b, u, fieldTo(b, [...b.mappable].filter((k) => !b.mapped.has(k))));
+  }
+  // (Right on it, and hardly anything left anywhere.)
+  if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+}
+
 /** Pulling out of a Collect, Treasure Hunt or Explore: does `u` take the turn for that? False if it has to fight on. */
 function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
   if (u.engagedWith) {
@@ -188,12 +235,14 @@ function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
       if (step && (step.x !== u.x || step.y !== u.y)) return go(step);
     }
   } else if (!done) {
-    // What it would see for the first time from each tile.
-    const unseen = [...b.explorable].filter((k) => !b.explored.has(k)).map(at);
-    const r = b.stat(u, 'vision');
-    const news = (t: Point) => unseen.filter((p) => dist(p, t) <= r + 1e-9 && hasLineOfSight(b.map, t, p)).length;
-    const best = safe.map((t) => ({ t, n: news(t) })).reduce<{ t: Point; n: number } | null>((x, y) => (!x || y.n > x.n ? y : x), null);
-    if (best && best.n >= NEW_GROUND * b.explorable.size) return go(best.t);
+    // Ground it could still map on the way, from a tile it's safe on.
+    const best = mostToMap(b, u, safe);
+    if (best && best.n >= NEW_GROUND * b.mappable.size) {
+      if (best.t.x !== u.x || best.t.y !== u.y) b.move(u, best.t, true);
+      if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+      if (u.alive && !b.outcome()) act(b, u);
+      return true;
+    }
   }
   // Nothing easy left: out by the edge furthest from trouble, a hit worth 10% of its Health for a tile of walking.
   const out = escapeField(b, u);
@@ -259,13 +308,17 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     // Gathering, the party stays together: a foe near anyone is everyone's, and all make for the item nearest their middle.
     const gathers = type !== 'explore';
     if (gathers ? !b.living('player').some((m) => foeNear(b, m)) : !foeNear(b, u)) {
-      const goals = gathers ? nearestItem(b) : [...b.explorable].filter((k) => !b.explored.has(k));
-      const field = fieldTo(b, goals);
+      if (!gathers) {
+        chart(b, u);
+        act(b, u);
+        return;
+      }
+      const field = fieldTo(b, nearestItem(b));
       if (field.size) {
         stepToward(b, u, field);
         // Still nobody near: it keeps going (toward the next item, if it picked this one up).
-        if (u.alive && !b.outcome() && b.canDash(u) && !(gathers ? b.living('player').some((m) => foeNear(b, m)) : foeNear(b, u))) {
-          const on = gathers ? nearestItem(b) : [...b.explorable].filter((k) => !b.explored.has(k));
+        if (u.alive && !b.outcome() && b.canDash(u) && !b.living('player').some((m) => foeNear(b, m))) {
+          const on = nearestItem(b);
           if (on.length) stepToward(b, u, fieldTo(b, on));
         }
         act(b, u);

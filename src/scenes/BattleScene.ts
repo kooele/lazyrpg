@@ -57,6 +57,11 @@ const ZOOM_MAX = 2;
 const ZOOM_STEP = 1.15;
 /** Scale factor relative to the original 56px tiles (for sizes drawn inside a tile). */
 let K = 1;
+/** The fog of war; where there's an area to map, what isn't mapped is darker, and what is has a blue tint, in the fog or in sight. */
+const FOG = { color: 0x05060a, alpha: 0.55 };
+const DEEP_FOG = { color: 0x05060a, alpha: 0.82 };
+const MAPPED_FOG = { color: 0x10264d, alpha: 0.45 };
+const MAPPED_SEEN = { color: 0x3f8cff, alpha: 0.24 };
 /** Tiles a move gets to, and those it takes a Dash to reach. */
 const MOVE_MARK: MarkLook = { color: 0xf2fdff, fill: 0.28, line: 0.9 };
 const DASH_MARK: MarkLook = { color: 0xb9a2ff, fill: 0.24, line: 0.85 };
@@ -74,6 +79,8 @@ const SLOT_GAP = 4;
 /** Battle log (sidebar, under the unit panel). */
 const LOG_Y = 222;
 const LOG_H = 252;
+/** The Map Area button's row on an Explore quest: the log starts this much lower. */
+const MAP_ROW = 36;
 /** Hover/skill info panel under the log. */
 const INFO_Y = 482;
 const INFO_H = 150;
@@ -465,8 +472,9 @@ export class BattleScene extends Phaser.Scene {
     panel(this, SIDE_X, INFO_Y, SIDE_W, INFO_H);
     this.hoverText = text(this, SIDE_X + 10, INFO_Y + 7, '', { fontSize: '12px', wordWrap: { width: SIDE_W - 20 }, lineSpacing: 1 });
     this.hoverTail = text(this, SIDE_X + 10, INFO_Y + 7, '', { fontSize: '12px', wordWrap: { width: SIDE_W - 20 }, lineSpacing: 1 });
-    panel(this, SIDE_X, LOG_Y, SIDE_W, LOG_H);
-    this.logList = new ScrollList(this, SIDE_X + 8, LOG_Y + 6, SIDE_W - 14, LOG_H - 12, 1);
+    const row = this.battle.mappable.size ? MAP_ROW : 0;
+    panel(this, SIDE_X, LOG_Y + row, SIDE_W, LOG_H - row);
+    this.logList = new ScrollList(this, SIDE_X + 8, LOG_Y + row + 6, SIDE_W - 14, LOG_H - row - 12, 1);
 
     this.input.on('pointermove', (p: Phaser.Input.Pointer) => {
       if (p.wasTouch) return this.onTouchMove(p);
@@ -501,6 +509,7 @@ export class BattleScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this.cancel());
     this.input.keyboard?.on('keydown-ENTER', () => void this.confirmMove());
     this.input.keyboard?.on('keydown-T', () => this.toggleThreats());
+    this.input.keyboard?.on('keydown-M', () => this.mapArea());
     this.input.keyboard?.on('keydown-TAB', (e: KeyboardEvent) => {
       e.preventDefault();
       this.cycleUnit();
@@ -835,10 +844,9 @@ export class BattleScene extends Phaser.Scene {
         // Higher ground is lighter.
         const h = heightAt(b.map, { x, y });
         if (h) g.fillStyle(0xffffff, 0.16 * h).fillRect(ox + x * s, oy + y * s, s, s);
-        if (seen && !seen.has(key(x, y))) {
-          if (b.explored.has(key(x, y))) g.fillStyle(0x0d1830, 0.4).fillRect(ox + x * s, oy + y * s, s, s);
-          else g.fillStyle(0x05060a, b.explorable.size ? 0.82 : 0.55).fillRect(ox + x * s, oy + y * s, s, s);
-        }
+        const inSight = !seen || seen.has(key(x, y));
+        const veil = b.mapped.has(key(x, y)) ? (inSight ? MAPPED_SEEN : MAPPED_FOG) : inSight ? null : b.mappable.size ? DEEP_FOG : FOG;
+        if (veil) g.fillStyle(veil.color, veil.alpha).fillRect(ox + x * s, oy + y * s, s, s);
       }
     }
     for (const k of b.village) {
@@ -1134,15 +1142,15 @@ export class BattleScene extends Phaser.Scene {
     // Fog of war (only when vision is enabled in stats.json).
     if (b.rules.vision.enabled) {
       const seen = b.visibleTiles('player');
-      // Explore: tiles the party has seen before stay a little lighter (mapped), with a faint blue tint. Neighbours in a
-      // row that look the same are drawn as one strip, edge to edge, so no light shows between them.
-      const look = (x: number, y: number) => (seen.has(key(x, y)) ? 0 : b.explored.has(key(x, y)) ? 1 : 2);
+      // Explore: mapped tiles have a blue tint, and stay a little lighter in the fog. Neighbours in a row that look the
+      // same are drawn as one strip, edge to edge, so no light shows between them.
+      const look = (x: number, y: number) => (b.mapped.has(key(x, y)) ? (seen.has(key(x, y)) ? MAPPED_SEEN : MAPPED_FOG) : seen.has(key(x, y)) ? null : b.mappable.size ? DEEP_FOG : FOG);
       for (let y = 0; y < b.map.height; y++) {
         for (let x = 0; x < b.map.width; ) {
           const kind = look(x, y);
           let end = x + 1;
           while (end < b.map.width && look(end, y) === kind) end++;
-          if (kind) g.fillStyle(kind === 1 ? 0x0d1830 : 0x05060a, kind === 1 ? 0.35 : b.explorable.size ? 0.82 : 0.55).fillRect(MAP_X + x * TILE, MAP_Y + y * TILE, (end - x) * TILE, TILE);
+          if (kind) g.fillStyle(kind.color, kind.alpha).fillRect(MAP_X + x * TILE, MAP_Y + y * TILE, (end - x) * TILE, TILE);
           x = end;
         }
       }
@@ -1250,6 +1258,8 @@ export class BattleScene extends Phaser.Scene {
 
     // Skill range ("attack box"): while targeting, or while hovering a skill button.
     const shown = this.mode === 'target' ? this.action : this.mode === 'select' ? this.previewAction : null;
+    // Map Area: what it would add to the map, from the planned tile if there is one.
+    if (shown?.mapsArea && sel) for (const k of this.asPlanned(() => b.newToMap(sel))) fill(tileOf(k), 0x7db8ff, 0.5);
     // An enemy acting out of sight (fog of war, Stealth) shows nothing: no attack box, no target.
     const caster = this.casterUid ? this.visibleCaster() : sel;
     if (shown && caster) {
@@ -1528,6 +1538,27 @@ export class BattleScene extends Phaser.Scene {
         }));
       }
     }
+    // Explore: Map Area, with how much of the area it would add from here (or from the planned tile).
+    if (b.mappable.size) {
+      const id = u && u.team === 'player' ? this.mapId(u) : undefined;
+      const more = u && id ? this.asPlanned(() => b.newToMap(u)).length : 0;
+      const share = (100 * more) / b.mappable.size;
+      const label = !u || !id ? 'Map Area' : more ? `Map Area (${SKILLS[id].ap} AP): +${share < 1 ? share.toFixed(1) : Math.round(share)}%` : 'Nothing New to Map Here';
+      S.add(button(this, SIDE_X, y + MAP_ROW, SIDE_W, 30, label, () => this.mapArea(), {
+        enabled: interactive && !!u && !!id && this.canPick(u, id), fontSize: 14, fill: COLORS.fillGo,
+        onHover: () => {
+          this.showInfo(`Put every tile this unit can see on the map (${more} new one${more === 1 ? '' : 's'}${this.plan ? ' from the planned tile' : ''}, in blue).${this.plan ? ' The unit makes the planned move first.' : ''}${usingTouch() ? '' : ' (M)'}`);
+          if (this.mode !== 'select' || !id) return;
+          this.previewAction = SKILLS[id];
+          this.drawOverlay();
+        },
+        onOut: () => {
+          if (!this.previewAction?.mapsArea) return;
+          this.previewAction = null;
+          this.drawOverlay();
+        },
+      }));
+    }
     // Ends the whole team's turn (there is no per-unit turn order to wait in).
     const endW = u && u.team === 'player' ? w : SIDE_W;
     const endX = SIDE_X + SIDE_W - endW;
@@ -1554,6 +1585,20 @@ export class BattleScene extends Phaser.Scene {
     this.selectAction(id);
     const spots = new Set(near.map((t) => key(t.x, t.y)));
     if (spots.size === 1 && this.mode === 'target' && this.action) void this.useSkill(u, this.action, { x: near[0].x, y: near[0].y });
+  }
+
+  /** The unit's Map Area skill. */
+  private mapId(u: Unit): string | undefined {
+    return this.battle.skillIds(u).find((id) => SKILLS[id].mapsArea);
+  }
+
+  /** The Map Area button (M): use it at once, after the planned move if there is one. */
+  private mapArea(): void {
+    const u = this.selected;
+    const id = u && this.battle.mappable.size ? this.mapId(u) : undefined;
+    if (!u || !id || this.dialogOpen || (this.mode !== 'select' && this.mode !== 'target') || !this.canPick(u, id)) return;
+    this.selectAction(id);
+    if (this.mode === 'target' && this.action) void this.useSkill(u, this.action, this.aimFrom(u));
   }
 
   // ---- skill bar ----------------------------------------------------------------------
@@ -2939,6 +2984,16 @@ export class BattleScene extends Phaser.Scene {
       this.drawDown(t);
       this.floatText(t, e.fell ? 'Bleeding Out!' : `${e.turns} Turn${e.turns === 1 ? '' : 's'} Left`, '#ff6b6b', index * 180 + 200);
       summary.push(e.fell ? `${t.character.name} is bleeding out (${left})` : `${t.character.name} bleeds (Health ${e.health}, ${left})`);
+      return;
+    }
+    if (e.type === 'mapped') {
+      const t = this.battle.unit(e.source);
+      const done = Math.floor(e.done * 100);
+      this.floatText(t, `${done}% Mapped`, '#9ccbff', index * 180);
+      const need = this.objective?.fullAt ?? 1;
+      const enough = e.done >= need - 1e-9 && e.done - e.tiles / this.battle.mappable.size < need - 1e-9;
+      summary.push(`${e.tiles} new tile${e.tiles === 1 ? '' : 's'}, ${done}% of the area mapped${enough ? `. That's enough for the full reward${this.battle.living('enemy').length ? ': head for the map edge to leave' : ''}` : ''}`);
+      this.renderTopBar();
       return;
     }
     if (e.type === 'stabilized') {

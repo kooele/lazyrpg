@@ -387,7 +387,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
       : type === 'assault'
       ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
       : type === 'explore'
-      ? `Map ${place} for the guild: see ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
+      ? `Map ${place} for the guild, ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
       : `${who} reported at ${place}.${size}`;
   return {
     id: newId('q'),

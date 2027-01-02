@@ -3555,7 +3555,7 @@ describe('Explore: mapping the area, wandering groups', () => {
     ];
     for (const u of units) if (u.team === 'enemy') u.posture = 'wander';
     const map = openMap(size, size);
-    map.tiles[0][size - 1] = 'rock'; // walled off: not explorable
+    map.tiles[0][size - 1] = 'rock'; // walled off: not part of the area
     map.tiles[1][size - 2] = 'rock';
     map.tiles[0][size - 2] = 'rock';
     map.tiles[1][size - 1] = 'grass';
@@ -3564,42 +3564,43 @@ describe('Explore: mapping the area, wandering groups', () => {
     return { battle, units };
   };
 
-  it('counts every tile the party has seen, even mid-walk, out of the passable tiles it can reach', () => {
+  it('Map Area (2 AP) maps what the unit sees, out of the passable tiles the party can reach; seeing alone does not', () => {
     const { battle, units: [h] } = field();
     // 25x25 less 4 rock tiles and the pocket they wall off (24,1).
-    expect(battle.explorable.size).toBe(25 * 25 - 5);
-    expect(battle.explorable.has('24,1')).toBe(false);
-    const v = battle.stat(h, 'vision');
-    const near = (a: Point, b: Point) => withinRange(dist(a, b), v);
-    expect(battle.explored.size).toBeGreaterThan(0);
-    for (const k of battle.explored) {
-      const [x, y] = k.split(',').map(Number);
-      expect(near(h, { x, y })).toBe(true);
-    }
-    const before = new Set(battle.explored);
-    // The party's sight is counted on every tile of the walk, not only where it stops.
-    const at: string[] = [];
-    const explore = battle.explore.bind(battle);
-    battle.explore = () => { at.push(key(h.x, h.y)); return explore(); };
-    const r = battle.move(h, { x: 4, y: 12 });
-    battle.explore = explore;
-    expect(r.path).toHaveLength(3);
-    for (const p of r.path) expect(at).toContain(key(p.x, p.y));
-    for (const p of r.path) {
-      Object.assign(h, { x: p.x, y: p.y });
-      for (const k of battle.visibleTiles('player')) if (battle.explorable.has(k)) expect(battle.explored.has(k)).toBe(true);
-    }
-    expect(battle.explored.size).toBeGreaterThan(before.size);
-    expect(OBJECTIVES.explore.completion(battle)).toBeCloseTo(battle.explored.size / battle.explorable.size);
-    expect(OBJECTIVES.explore.status(battle)).toMatch(/^Explored \d+% · 80% needed$/);
-    // Undoing the move forgets what it mapped (no free scouting).
-    Object.assign(h, { locked: false, undoBlock: undefined });
-    battle.undoMove(h);
-    expect(battle.explored).toEqual(before);
-    // Everything seen: done.
-    for (const k of battle.explorable) battle.explored.add(k);
+    expect(battle.mappable.size).toBe(25 * 25 - 5);
+    expect(battle.mappable.has('24,1')).toBe(false);
+    expect(battle.mapped.size).toBe(0);
+    battle.move(h, { x: 4, y: 12 });
+    expect(battle.mapped.size).toBe(0);
+    expect(OBJECTIVES.explore.status(battle)).toBe('Mapped 0% · 80% needed');
+    // After a move it has just the AP for it. It maps its own sight, all of it that counts.
+    const near = battle.newToMap(h);
+    expect(new Set(near)).toEqual(new Set([...battle.visibleTiles('player')].filter((k) => battle.mappable.has(k))));
+    expect(battle.canUseSkill(h, 'map_area')).toBe(true);
+    const events = battle.perform(h, 'map_area', h);
+    expect(events).toContainEqual({ type: 'mapped', source: h.uid, tiles: near.length, done: near.length / battle.mappable.size });
+    expect(h).toMatchObject({ ap: 0, mp: h.stats.mana });
+    expect(battle.mapped).toEqual(new Set(near));
+    expect(OBJECTIVES.explore.completion(battle)).toBeCloseTo(near.length / battle.mappable.size);
+    expect(battle.canUndoMove(h)).toBe(false);
+    // Nothing new to see from here: no use. A step on, there's a little more.
+    battle.endPhase();
+    battle.endPhase();
+    expect(battle.canUseSkill(h, 'map_area')).toBe(false);
+    expect(() => battle.perform(h, 'map_area', h)).toThrow(/Nothing new to map/);
+    expect(battle.asIfAt(h, { x: 6, y: 12 }, () => battle.canUseSkill(h, 'map_area'))).toBe(true);
+    // All of it mapped: done.
+    for (const k of battle.mappable) battle.mapped.add(k);
     expect(OBJECTIVES.explore.completion(battle)).toBe(1);
     expect(OBJECTIVES.explore.done(battle)).toBe(true);
+  });
+
+  it('Map Area is every adventurer\'s, off the skill bar, and only for Explore quests', () => {
+    const c = hero('bow');
+    expect(allSkills(c)).toContain('map_area');
+    expect(skillBarLayout(c)).not.toContain('map_area');
+    const { battle, units: [a] } = setup(openMap(), [{ c, team: 'player', at: { x: 1, y: 1 } }, { c: hero(), team: 'enemy', at: { x: 8, y: 1 } }]);
+    expect(battle.canUseSkill(a, 'map_area')).toBe(false);
   });
 
   it('enemies start in 2-3 groups in the far two-thirds, and a group roams together', () => {

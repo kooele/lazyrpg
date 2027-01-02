@@ -199,8 +199,9 @@ describe('ranks and the leaderboard', () => {
         if (d % 30 === 0) for (const p of s.guild.rivals.filter((x) => x.rank === 'A')) levels.push(p.members.reduce((a, m) => a + m.character.level, 0) / p.members.length);
       }
     }
-    expect(levels.length).toBeGreaterThan(0);
-    expect(levels.reduce((a, b) => a + b, 0) / levels.length).toBeGreaterThanOrEqual(15);
+    // How strong A rank is over the two years: each party there, each month, times its level. (The average level alone swings
+    // by two with five seeds.) Without the falloff it comes to 1,000 to 1,800; with it, 2,150 to 2,850.
+    expect(levels.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1950);
   }, 45000); // a long simulation
 
   it('adventurer ranks follow level; quests and new rival parties match them', () => {
@@ -368,7 +369,7 @@ describe('ranks and the leaderboard', () => {
     expect(objectiveOf(c).name).toBe('Collect Resources');
     const e = makeQuest('D', 1, makeRng(3), false, 'explore');
     expect(e.title).toMatch(/^Survey /);
-    expect(e.description).toContain('see 80% of the area');
+    expect(e.description).toContain('80% of the area');
     expect(objectiveOf(e).mapSize).toBe(GUILD.questTypes.explore.mapSize);
   });
 

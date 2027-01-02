@@ -243,8 +243,8 @@ export function allSkills(c: Character): string[] {
 /** Slots per skill-bar page (hotkeys 1-9, 0). */
 export const BAR_PAGE = 10;
 
-/** Skills that go on the battle skill bar: everything but passives (always in effect), Stabilize (it has a button of its own) and Dash (picked on the map, like a move). */
-const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive' && SKILLS[id]?.target !== 'move' && !SKILLS[id]?.stabilize);
+/** Skills that go on the battle skill bar: everything but passives (always in effect), Stabilize and Map Area (they have buttons of their own) and Dash (picked on the map, like a move). */
+const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive' && SKILLS[id]?.target !== 'move' && !SKILLS[id]?.stabilize && !SKILLS[id]?.mapsArea);
 
 /** Default bar: basic attack, then Overwatch, then everything else in order. */
 export function defaultSkillBar(c: Character): string[] {

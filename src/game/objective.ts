@@ -215,7 +215,7 @@ const EXPLORE: Objective = {
   },
   goal() {
     const n = GUILD.questTypes.explore.mapSize;
-    return `Map the area (${n}×${n} tiles): every tile the party sees counts, even while walking past. Seeing ${pct(this.fullAt)} of it earns the full reward; then leave by any edge. Enemies roam in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `Map the area (${n}×${n} tiles): Map Area (${SKILLS.map_area.ap} AP) puts every tile a member can see on the map. Mapping ${pct(this.fullAt)} of it earns the full reward; then leave by any edge. Enemies roam in groups; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the enemies roam the far two-thirds of the map in a few loose groups, unaware
   // of the party.
@@ -230,10 +230,10 @@ const EXPLORE: Objective = {
       options: { partyCanExit: true, enemyKnowsDeployment: false, explore: true },
     };
   },
-  completion: (b) => (b.explorable.size ? b.explored.size / b.explorable.size : 1),
-  done: (b) => b.explored.size >= b.explorable.size,
+  completion: (b) => (b.mappable.size ? b.mapped.size / b.mappable.size : 1),
+  done: (b) => b.mapped.size >= b.mappable.size,
   status(b) {
-    return `Explored ${Math.floor(this.completion(b) * 100)}% · ${pct(this.fullAt)} needed`;
+    return `Mapped ${Math.floor(this.completion(b) * 100)}% · ${pct(this.fullAt)} needed`;
   },
 };
 

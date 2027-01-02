@@ -250,7 +250,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't; firing a Party Member does (see Party Members).`);
   add('Quests', 'Leaving',
     `On a quest, a party member standing on the map edge (marked by a faint rim; in an Assault, only the hideout's entrance) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands.\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once, unless someone is bleeding out (see Bleeding Out). If the job isn't finished yet (items left to collect, or more to explore), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once, unless someone is bleeding out (see Bleeding Out). If the job isn't finished yet (items left to collect, or more to map), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
 
   // ---- Rewards ----------------------------------------------------------------------------------
   add('Rewards', 'Pay',
@@ -537,6 +537,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
+  add('Battle', 'Map Area',
+    `On an Explore quest, seeing a place isn't enough: it has to be mapped. Any member can use Map Area for ${SKILLS.map_area.ap} AP, which puts everything they can see on the map. It can follow a move.\n\n`
+    + `• The button (below End Turn${touch ? '' : ', or M'}) says how much of the area it would add. While you preview a move, that's from the new tile.\n• Mapped ground has a blue tint, on the minimap too.\n• ${pct(G.questTypes.fullAt.explore)} of the area earns the full reward. Less pays less, as on any quest.`);
   add('Battle', 'Fog of War',
     `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks, walls, trees, buildings and higher ground block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
     + `• You can't aim at a unit you can't see, but area attacks and zones still hit it.\n• Overwatch only fires on units its side can see.\n• Walking into an unseen enemy stops you in front of it.\n• The battle log shows units you can't see as ???.\n• Enemies play by the same rules: they go where they last saw you, and each turn they learn where your units stood at the start of your last turn (not Stealthed ones).\n\n`
