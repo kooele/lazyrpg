@@ -60,6 +60,8 @@ const watchHits = (ow: Overwatch, tiles: number): DamagePart[] => scaleHits(ow.h
 
 /** Action points every unit gets each turn: one movement AP (always spent first) and two action AP. */
 export const AP_PER_TURN = 3;
+/** AP a Dash costs: a second move, on top of the movement AP. */
+export const DASH_AP = SKILLS.dash.ap;
 /** How far apart (tiles, diagonals included) two engaged units can be; any further and the engagement is over. */
 const ENGAGED_REACH = 1.5;
 
@@ -188,6 +190,10 @@ export interface Unit {
   group?: number;
   /** Tiles this unit's current move explored for the first time (Explore): forgotten again if the move is undone. */
   exploredByMove?: string[];
+  /** Which wave of a raid it comes in (0, or unset: there from the start; see BattleOptions.waves). */
+  wave?: number;
+  /** AP its walking took this turn (a move, a Dash), given back by an undo. */
+  walkAp?: number;
   /** Alerted and hasn't passed the word on yet: at the start of its side's next turn it shouts to idle allies nearby. */
   shout?: boolean;
   /** Brought onto the field mid-battle (Spawn Brood, Raise Dead, Split): it doesn't split or count as a corpse to raise. */
@@ -221,6 +227,11 @@ export interface BattleOptions {
    */
   village?: readonly Point[];
   plunderPerRaider?: number;
+  /**
+   * Defense: the raid comes in waves. Units whose `wave` is past the first wait off the map (Battle.waiting). The next wave
+   * comes `every` rounds after the last, or `rest` rounds after the last raider on the map is gone, if that's sooner.
+   */
+  waves?: { every: number; rest: number };
   /** The enemy takes the first turn (an ambush); a round then runs from an enemy turn to the end of the party's. */
   enemyFirst?: boolean;
   /** A friendly fight (a showmatch): the fallen are only knocked out, and nobody bleeds out. */
@@ -266,6 +277,8 @@ export type BattleEvent =
   /** Defense: raiders in the village carried off `amount` of it at the end of the round (none of the party was there). */
   | { type: 'plunder'; raiders: string[]; amount: number; left: number }
   | { type: 'mode'; target: string; name: string }
+  /** Defense: the next wave of raiders has come (`n` of `of`). */
+  | { type: 'wave'; raiders: string[]; n: number; of: number }
   /** A toggle (Arcane Weapon) switched on or off; `reason` says why it went off on its own. */
   | { type: 'toggle'; target: string; name: string; on: boolean; reason?: 'mana' | 'health' | 'turn' }
   /** Hit and Run fired: the unit gets a free movement action. */
@@ -352,6 +365,13 @@ export interface ReachInfo {
   prev: string | null;
   /** Zone tiles entered on the way here (paths avoid them when they can, at no extra cost). */
   hazards?: number;
+}
+
+/** A tile a Dash gets to (see Battle.dashReach): the whole way there, where the move before it ends (`via`), and what the Dash's part costs. */
+export interface DashInfo {
+  cost: number;
+  path: Point[];
+  via?: Point;
 }
 
 /**
@@ -639,9 +659,21 @@ export class Battle {
   /** Defense: the village's tiles, and how much of it (0-1) raiders have carried off. */
   readonly village = new Set<string>();
   plundered = 0;
+  /** Raiders still to come (BattleOptions.waves), on the tiles they'll come in at: not on the map, nor in `units`, yet. */
+  waiting: Unit[] = [];
+  /** How many waves the raid has (1: all there from the start), how many have come, and the round the next one comes at the latest. */
+  readonly waveCount: number;
+  wavesCome = 1;
+  nextWaveAt = Infinity;
 
   constructor(readonly map: BattleMap, units: Unit[], readonly rng: Rng, readonly rules: StatConfig = STAT_CONFIG, readonly options: BattleOptions = {}) {
-    this.units = units;
+    this.units = options.waves ? units.filter((u) => !u.wave) : units;
+    if (options.waves) {
+      this.waiting = units.filter((u) => u.wave);
+      units = this.units;
+    }
+    this.waveCount = 1 + new Set(this.waiting.map((u) => u.wave)).size;
+    if (this.waiting.length) this.nextWaveAt = 1 + options.waves!.every;
     for (const p of options.bundles ?? []) this.bundles.add(key(p.x, p.y));
     this.bundleCount = this.bundles.size;
     for (const p of options.village ?? []) this.village.add(key(p.x, p.y));
@@ -1623,11 +1655,11 @@ export class Battle {
   }
 
   /**
-   * How the battle ended, if it has: 'victory' when no enemy is left on the map (killed, captured or escaped);
+   * How the battle ended, if it has: 'victory' when no enemy is left on the map (killed, captured or escaped) or on its way;
    * 'left' when no party member is, and at least one got out (Exit); 'defeat' when the whole party fell.
    */
   outcome(): 'victory' | 'left' | 'defeat' | null {
-    if (this.living('enemy').length === 0) return 'victory';
+    if (this.living('enemy').length === 0 && !this.waiting.length) return 'victory';
     if (this.living('player').length === 0) return this.units.some((u) => u.team === 'player' && u.exited) ? 'left' : 'defeat';
     return null;
   }
@@ -1753,6 +1785,24 @@ export class Battle {
   }
 
   /**
+   * Can it Dash: a second move, for its other AP (DASH_AP)? Once its movement AP is spent, by a move or a skill, and not
+   * while engaged. Every unit can, whatever its skills.
+   */
+  canDash(u: Unit): boolean {
+    return this.canAct(u) && u.moved && !u.bonusMove && u.ap >= DASH_AP && !u.engagedWith && !this.isFrozen(u);
+  }
+
+  /** Can it move and then Dash, in one go (a double move, all its AP)? */
+  canDoubleMove(u: Unit): boolean {
+    return this.canMove(u) && !u.bonusMove && u.ap >= 1 + DASH_AP && !u.engagedWith;
+  }
+
+  /** What walking costs it now: the movement AP, or a Dash's AP once that's spent. 0: it can't walk. */
+  walkCost(u: Unit): number {
+    return this.canMove(u) ? 1 : this.canDash(u) ? DASH_AP : 0;
+  }
+
+  /**
    * The Movement its move has: all of it, while engaged the share it can circle its opponent with, or the share a free
    * move comes with (Nimble Escape). The smaller share counts, not one of the other.
    */
@@ -1833,8 +1883,7 @@ export class Battle {
     const skill = this.def(u, skillId);
     if (skill.target === 'passive') return false;
     if (!this.canAct(u) || !this.skillIds(u).includes(skillId) || !this.isUsable(u, skillId) || !this.canPay(u, skill)) return false;
-    // Dash: a move for an action AP, only once the movement AP is spent.
-    if (skill.target === 'move') return u.moved && !u.engagedWith;
+    if (skill.target === 'move') return this.canDash(u);
     if (skill.switchMode) return !!this.modesOf(u);
     if (skill.stabilize) return this.bleeding(u.team).length > 0;
     return true;
@@ -1865,14 +1914,14 @@ export class Battle {
    */
   canDoMore(u: Unit): boolean {
     if (!this.canAct(u)) return false;
-    return this.canMove(u) || (u.ap > 0 && this.skillIds(u).some((id) => this.worthAp(u, id))) || this.usableFreeActions(u).length > 0;
+    return this.canMove(u) || this.canDash(u) || (u.ap > 0 && this.skillIds(u).some((id) => this.worthAp(u, id))) || this.usableFreeActions(u).length > 0;
   }
 
   /** Could the unit spend AP on this skill right now, on someone or somewhere in reach? */
   private worthAp(u: Unit, id: string): boolean {
     const s = this.def(u, id);
     if (this.apCost(u, s) === 0 || !this.canUseSkill(u, id)) return false;
-    if (s.target === 'move') return !this.isFrozen(u);
+    if (s.target === 'move') return true;
     if (s.target === 'self') return true;
     const tiles = this.rangeTiles(u, s);
     return s.target === 'unit' ? tiles.some((t) => this.targetsOf(u, s, t).length > 0) : tiles.length > 0;
@@ -1904,14 +1953,16 @@ export class Battle {
    * taken while the Movement left, rounded up, covers it (3.5 left allows a 4-cost step).
    * `avoid`: tiles it won't step onto, e.g. enemy overwatch arcs (see watchedTiles).
    * An engaged unit only circles: it never leaves the tiles around its opponent, and has a share of its Movement for it
-   * (circling in stats.json). `loose`: where it could go once it has broken away instead.
+   * (circling in stats.json). `loose`: where it could go once it has broken away instead. `from`: start from any of these
+   * tiles instead of its own (a Dash after a move, see dashReach).
    */
-  reachable(u: Unit, avoid?: Set<string>, loose = false): Map<string, ReachInfo> {
+  reachable(u: Unit, avoid?: Set<string>, loose = false, from?: Iterable<string>): Map<string, ReachInfo> {
     const opponent = loose ? null : this.opponentOf(u);
     const budget = this.moveBudget(u, loose);
     const offRing = (x: number, y: number) => !!opponent && Math.max(Math.abs(x - opponent.x), Math.abs(y - opponent.y)) !== 1;
-    const result = new Map<string, ReachInfo>([[key(u.x, u.y), { cost: 0, prev: null, hazards: 0 }]]);
-    const frontier: { x: number; y: number; cost: number; hazards: number }[] = [{ x: u.x, y: u.y, cost: 0, hazards: 0 }];
+    const starts = [...(from ?? [key(u.x, u.y)])];
+    const result = new Map<string, ReachInfo>(starts.map((k) => [k, { cost: 0, prev: null, hazards: 0 }]));
+    const frontier: { x: number; y: number; cost: number; hazards: number }[] = starts.map((k) => ({ ...tileOf(k), cost: 0, hazards: 0 }));
     const { costs, through, light } = this.movementRules(u);
     // Cowardly, Hot-Headed: steps away from (or toward) the enemies it knows of cost less.
     const foes = traitValueOf(u.character, 'moveAway') || traitValueOf(u.character, 'moveToward') ? this.knownFoes(u).map((f) => f.at) : [];
@@ -1958,6 +2009,32 @@ export class Battle {
     }
     if (transit.size) this.transitOf.set(result, transit);
     return result;
+  }
+
+  /**
+   * Where a Dash takes `u`: the tiles past what one move reaches, each with the way there. After its move, those it can
+   * Dash to from where it stands; before it, those a move and then a Dash get to (`via`: where the move ends). `reach`:
+   * its move's reach, if it has been worked out.
+   */
+  dashReach(u: Unit, reach?: Map<string, ReachInfo>): Map<string, DashInfo> {
+    const out = new Map<string, DashInfo>();
+    const two = this.canDoubleMove(u);
+    if (!two && !this.canDash(u)) return out;
+    const first = two ? reach ?? this.reachable(u) : null;
+    const legs = this.reachable(u, undefined, false, first?.keys());
+    for (const [k, info] of legs) {
+      if (info.prev === null || first?.has(k)) continue;
+      const path = this.pathTo(legs, tileOf(k));
+      // (The leg starts where its first step comes from.)
+      let start = k;
+      while (this.legInfo(legs, start)!.prev !== null) start = this.legInfo(legs, start)!.prev!;
+      out.set(k, first ? { cost: info.cost, path: [...this.pathTo(first, tileOf(start)), ...path], via: tileOf(start) } : { cost: info.cost, path });
+    }
+    return out;
+  }
+
+  private legInfo(reach: Map<string, ReachInfo>, k: string): ReachInfo | undefined {
+    return reach.get(k) ?? this.transitOf.get(reach)?.get(k);
   }
 
   /** Tiles a reach map's paths cross without stopping on (see reachable). */
@@ -2286,37 +2363,52 @@ export class Battle {
    */
   move(u: Unit, dest: Point, avoidWatch = false): MoveResult {
     if (!this.canMove(u)) throw new Error(`${u.character.name} can't move now`);
+    return this.stride(u, dest, avoidWatch, 1, 'Move');
+  }
+
+  /** Dash: once the movement AP is spent, move again for DASH_AP. Everything else goes as for a move. */
+  dash(u: Unit, dest: Point, avoidWatch = false): MoveResult {
+    if (!this.canDash(u)) throw new Error(`${u.character.name} can't dash now`);
+    if (dest.x === u.x && dest.y === u.y) throw new Error('Destination not reachable');
+    return this.stride(u, dest, avoidWatch, DASH_AP, SKILLS.dash.name);
+  }
+
+  private stride(u: Unit, dest: Point, avoidWatch: boolean, ap: number, name: string): MoveResult {
     const reach = this.reachable(u);
     if (!reach.has(key(dest.x, dest.y))) throw new Error('Destination not reachable');
     const before = u.ap;
+    const again = u.walked;
     u.moved = true;
     u.walked = true;
-    u.ap -= 1;
+    u.ap -= ap;
+    u.walkAp = (again ? u.walkAp ?? 0 : 0) + ap;
     this.lockTeammates(u);
     // What the side could see before, to tell what the move reveals (fog of war).
     const sightBefore = this.rules.vision.enabled ? new Set(this.visibleTiles(u.team)) : null;
     const foesBefore = sightBefore ? new Set(this.spottedFoes(u.team)) : null;
     // Shocked: the move may fail. The AP is spent and it can't be undone (no rerolling).
-    const fail = this.shockFail(u, 'Move');
+    const fail = this.shockFail(u, name);
     if (fail) {
-      u.walked = false;
+      u.walked = again;
       u.locked = true;
       u.bonusMove = false;
       return { path: [], triggers: [{ index: -1, events: [fail, ...this.bonusMoveCheck(u, before)] }], interrupted: false };
     }
-    u.exploredByMove = [];
+    if (!again) u.exploredByMove = [];
+    const flowBefore = again ? u.flowBefore : u.flow;
     const route = this.routeTo(u, dest, avoidWatch, reach);
     u.bonusMove = false; // spent (the route above was worked out with its share of the Movement)
     const lean = this.leanReveals(u, route);
     const result = this.walk(u, route);
+    u.flowBefore = flowBefore;
     if (lean.length) result.triggers.unshift({ index: 0, events: lean });
-    u.exploredByMove.push(...this.explore());
+    (u.exploredByMove ??= []).push(...this.explore());
     // A move that spots an enemy, or brings more than UNDO_REVEAL_TILES new tiles into sight, can't be taken back:
     // otherwise it would be free scouting.
     if (sightBefore && foesBefore) {
       const newTiles = [...this.visibleTiles(u.team)].filter((k) => !sightBefore.has(k)).length;
       const spotted = this.spottedFoes(u.team).some((f) => !foesBefore.has(f));
-      u.undoBlock = spotted ? 'spotted' : newTiles > UNDO_REVEAL_TILES ? 'scouted' : undefined;
+      u.undoBlock = spotted ? 'spotted' : newTiles > UNDO_REVEAL_TILES ? 'scouted' : again ? u.undoBlock : undefined;
       if (u.undoBlock) u.locked = true;
     }
     const bonus = this.bonusMoveCheck(u, before);
@@ -2335,24 +2427,6 @@ export class Battle {
   /** Enemies `team` can see right now (not Stealthed ones). */
   private spottedFoes(team: Team): Unit[] {
     return this.living().filter((f) => f.team !== team && this.canSee(team, f) && !this.isStealthed(f));
-  }
-
-  /** Dash: once the movement AP is spent, walk for an action AP (and its mana, cooldown). */
-  dash(u: Unit, dest: Point): MoveResult {
-    const id = this.skillIds(u).find((s) => this.def(u, s).target === 'move');
-    if (!id || !this.canUseSkill(u, id)) throw new Error(`${u.character.name} can't dash now`);
-    const reach = this.reachable(u);
-    if (!reach.has(key(dest.x, dest.y)) || (dest.x === u.x && dest.y === u.y)) throw new Error('Destination not reachable');
-    const bonus = this.payFor(u, id);
-    const fail = this.shockFail(u, this.def(u, id).name);
-    if (fail) return { path: [], triggers: [{ index: -1, events: [fail, ...bonus] }], interrupted: false };
-    const route = this.pathTo(reach, dest);
-    const lean = this.leanReveals(u, route);
-    const result = this.walk(u, route);
-    if (lean.length) result.triggers.unshift({ index: 0, events: lean });
-    if (bonus.length) result.triggers.push({ index: result.path.length - 1, events: bonus });
-    this.updateSightings();
-    return result;
   }
 
   /**
@@ -2558,7 +2632,8 @@ export class Battle {
     u.y = u.startPos.y;
     u.moved = false;
     u.walked = false;
-    u.ap += 1;
+    u.ap += u.walkAp ?? 1;
+    u.walkAp = undefined;
     u.undoBlock = undefined;
     for (const k of u.exploredByMove ?? []) this.explored.delete(k);
     u.exploredByMove = undefined;
@@ -2635,7 +2710,7 @@ export class Battle {
         return d >= 1 - EPS && withinRange(d, skill.cone?.radius ?? range);
       case 'move':
         // Dash: anywhere the unit could walk to right now.
-        return !caster.engagedWith && (tile.x !== from.x || tile.y !== from.y) && this.reachable(caster).has(key(tile.x, tile.y));
+        return (tile.x !== from.x || tile.y !== from.y) && this.reachable(caster).has(key(tile.x, tile.y));
       case 'emptyTile': {
         if (d < minRange - EPS || !withinRange(d, range)) return false;
         const occupant = this.occupantFrom(caster, from, tile);
@@ -2758,7 +2833,6 @@ export class Battle {
   rangeTiles(caster: Unit, skill: SkillDef, from: Point = caster): Point[] {
     if (skill.target === 'move') {
       // Dash: every tile the unit can walk to (one search, not one per tile).
-      if (caster.engagedWith) return [];
       return [...this.reachable(caster).keys()].map((k) => {
         const [x, y] = k.split(',').map(Number);
         return { x, y };
@@ -5281,8 +5355,33 @@ export class Battle {
     if (next === this.firstTeam) {
       events.push(...this.plunder(), ...this.groundTurn());
       this.round += 1;
+      events.push(...this.raidOn());
     }
     return [...events, ...this.beginPhase(next)];
+  }
+
+  /**
+   * As a round begins (Defense): the next wave of raiders comes in if it's due, each at the free tile nearest its own.
+   * They act from the enemy's next turn.
+   */
+  private raidOn(): BattleEvent[] {
+    const waves = this.options.waves;
+    if (!waves || !this.waiting.length) return [];
+    if (!this.living('enemy').length) this.nextWaveAt = Math.min(this.nextWaveAt, this.round + waves.rest - 1);
+    if (this.round < this.nextWaveAt) return [];
+    const wave = Math.min(...this.waiting.map((u) => u.wave!));
+    const now = this.waiting.filter((u) => u.wave === wave);
+    this.waiting = this.waiting.filter((u) => u.wave !== wave);
+    for (const u of now) {
+      const at = !this.unitAt(u.x, u.y) ? u : this.freeTilesNear(u, 1, 6)[0] ?? u;
+      Object.assign(u, { x: at.x, y: at.y, startPos: { x: at.x, y: at.y } });
+      this.units.push(u);
+      this.startOfBattle(u);
+    }
+    this.wavesCome += 1;
+    this.nextWaveAt = this.waiting.length ? this.round + waves.every : Infinity;
+    this.updateSightings();
+    return [{ type: 'wave', raiders: now.map((u) => u.uid), n: this.wavesCome, of: this.waveCount }];
   }
 
   /** Is a party member standing in the village (Defense)? Then nothing is plundered. */

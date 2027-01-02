@@ -929,7 +929,7 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
     expect(e.hp).toBeLessThan(e.stats.health);
   });
 
-  it('Shocked: toggles never fail; walking and Dash can, spending the AP (and Dash its mana and cooldown)', () => {
+  it('Shocked: toggles never fail; walking and Dash can, spending the AP', () => {
     const roll = () => 0.1;
     const { battle, units: [m] } = withRng([
       { c: mage(['arcane_weapon']), team: 'player', at: { x: 1, y: 3 } },
@@ -942,12 +942,10 @@ describe('skill changes: Lightning Strike, Shocked, Explosion!, Draft and Smite 
     expect(walk.path).toEqual([]);
     expect(walk.triggers[0].events[0]).toEqual({ type: 'fail', target: m.uid, name: 'Move', status: 'Shocked' });
     expect(m).toMatchObject({ x: 1, y: 3, ap: 2, moved: true, locked: true });
-    const mp = m.mp;
     const dash = battle.dash(m, { x: 2, y: 3 });
     expect(dash.path).toEqual([]);
     expect(dash.triggers[0].events[0]).toMatchObject({ type: 'fail', name: 'Dash' });
-    expect(m).toMatchObject({ x: 1, y: 3, ap: 1, mp: mp - SKILLS.dash.mana });
-    expect(m.cooldowns.dash).toBe(SKILLS.dash.cooldown);
+    expect(m).toMatchObject({ x: 1, y: 3, ap: 0, locked: true });
   });
 
   it('Explosion!: spends all mana (100 at least); at the start of the next turn, 300% M.Atk + 150% of the mana spent at the center, down to 1/3 at 3 tiles', () => {

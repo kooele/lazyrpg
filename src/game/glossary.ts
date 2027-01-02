@@ -443,13 +443,16 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   // ---- Battle -----------------------------------------------------------------------------------
   add('Battle', 'Action Points',
     `Every unit gets 3 AP a turn: a movement AP and two action AP. Skills use the movement AP first, so move before you act.\n\n`
-    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• Dash moves a unit for 1 AP once its movement AP is spent, even after an attack.\n• Quick Cast makes your next 2 or 3 AP spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• A second move costs 2 AP (see Dash).\n• Quick Cast makes your next 2 or 3 AP spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+  add('Battle', 'Dash',
+    `A Dash is a second move, for 2 AP. With all 3 AP a unit can move and then Dash, but that leaves nothing to attack with.\n\n`
+    + `• White tiles are one move away. Violet ones take a Dash: ${touch ? 'tap' : 'click'} one to make both moves in one go.\n• Once its movement AP is spent, a unit with 2 AP left can still Dash.\n• It stops after the first move if it spots an enemy, with its 2 AP left.\n• An engaged unit has to break away first.\n• Enemies Dash too, when you're out of their reach.`);
   add('Battle', 'Move Preview',
     `${touch ? 'Tapping' : 'Clicking'} a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
     + (touch
       ? `While previewing, pick the unit's skills to see what they would reach from the planned tile. Tap the tile again or press Confirm Move to make the move; tapping the unit cancels it.\n\n`
       : `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`)
-    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). 3 AP skills (and Dash) can't follow a previewed move. Toggles and Switch Mode are used on the spot without moving.`);
+    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). 3 AP skills can't follow a previewed move, and only free ones can follow a Dash. Toggles and Switch Mode are used on the spot without moving.`);
   if (touch) {
     add('Battle', 'Touch Controls',
       `• Tap a unit to select it, and a tile in its move range to preview the move; tap the tile again to make it.\n`
@@ -465,9 +468,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
       ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
       : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));
   add('Battle', 'Undo',
-    `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
+    `Undo Move takes back a unit's moves this turn, a Dash included, giving back their AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone, bumped into a hidden enemy or was seen by an unaware enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`
-    + `Dash and movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
+    + `Movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered:\n• Road, bridge: ${MOVE.road}\n• Grass and other open ground (sand, snow, floors): ${MOVE.grass}\n• Tall crops: ${MOVE.crops}\n• Undergrowth, rubble, scree, snowdrifts: ${MOVE.undergrowth}\n• Shallow water, mud: ${MOVE.river}\n\n`
     + `Trees, rocks, walls, deep water and low obstacles (a cart, a tomb) can't be entered. Climbing over cover or a ledge costs extra (see Cover and High Ground).\n\n`
@@ -488,7 +491,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'High Ground',
     `Hills, terraces and shelves stand a level above the ground around them.\n\n`
     + `• Attacks on someone below deal ${pct(highGround.damage)} more damage, and attacks from below ${pct(highGround.damage)} less.\n• A unit up there sees ${highGround.vision} tile further for each level.\n• High ground blocks the view between units on both sides of it.\n\n`
-    + `Walk up by a slope, or climb the ledge for ${highGround.climb} extra Movement (${highGround.drop} down). Charges can't take a ledge. A unit thrown off one falls and takes ${pct(STAT_CONFIG.collision.maxHealth)} of its max Health, reduced by Defense.`);
+    + `Walk up by a slope, or climb the ledge for ${highGround.climb} extra Movement (${highGround.drop} down). Charges can't take a ledge. A unit thrown off one falls and takes ${pct(STAT_CONFIG.collision.maxHealth)} of its max Health, reduced by Armor.`);
   add('Battle', 'Undergrowth',
     `Undergrowth hides a unit from every side: projectiles, Indirect ones too, deal ${pct(STAT_CONFIG.concealment.undergrowth)} less damage to it. Tall crops do the same for ${pct(STAT_CONFIG.concealment.crops)}. Melee attacks, area spells and zones hit as usual.\n\n`
     + `It counts together with cover.`);
@@ -525,8 +528,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `An Assault is fought in its enemies' hideout: a crypt for the dead, a cave for beasts, and for everyone else whatever the place has.\n\n`
     + `${lands(['cave', 'crypt', 'keep', 'camp', 'sewers'])}\n\n`
     + `The defenders have cover behind each narrow place, facing the entrance. From the other side, it's yours.`);
+  const side = (n: number) => `${n}×${n}`;
   add('Battle', 'Map',
-    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's tournament ground is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
+    `The party comes in from a random side. In tiles:\n`
+    + `• Most quests: ${side(G.questTypes.subjugation.mapSize)}\n• Defense: ${side(G.questTypes.defense.mapSize)}\n• Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout\n`
+    + `• A fight on the road: ${side(G.travel.encounters.mapSize)}\n• A showmatch: ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}\n• A Quick Battle: ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}\n\n`
     + (touch
       ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)

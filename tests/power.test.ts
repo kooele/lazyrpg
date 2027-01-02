@@ -92,18 +92,19 @@ describe('strength model', () => {
       return plain.map((f, i) => (quest[i].factor! / f.factor!) ** 2);
     };
     const mix = { young_dragon: 1, kobold: 6, stone_golem: 1 };
-    for (const type of QUEST_TYPES.filter((t) => t !== 'assault')) {
+    for (const type of QUEST_TYPES.filter((t) => !numbersExponent[t])) {
       scales(mix, type).forEach((x, i) => expect(x, type).toBeCloseTo(threatIn(Object.keys(mix)[i], type), 9));
     }
-    // Slow golems and a lich are worse where the party can't back away from them: holding a village.
-    for (const id of ['stone_golem', 'lich']) expect(threatIn(id, 'defense'), id).toBeGreaterThan(1.2 * threatScale.defense);
-    // In an Assault, taken a post at a time, numbers count for less as well: a pack is worth far less than in the open, a
-    // lone enemy only its own number.
-    expect(Object.keys(numbersExponent)).toEqual(['assault']);
+    // A slow golem is worse where the party can't back away from it: holding a village.
+    expect(threatIn('stone_golem', 'defense')).toBeGreaterThan(1.2 * threatScale.defense);
+    // In an Assault, taken a post at a time, and a Defense, coming in waves, numbers count for less as well: a pack is worth
+    // far less than in the open, a lone enemy only its own number.
+    expect(Object.keys(numbersExponent)).toEqual(['assault', 'defense']);
+    for (const t of ['assault', 'defense'] as const) expect(numbersExponent[t]).toBeLessThan(GUILD.strength.numbersExponent);
     expect(threatScale.assault).toBe(1);
     expect(scales({ adult_dragon: 1 }, 'assault')[0]).toBeCloseTo(threatIn('adult_dragon', 'assault'), 9);
     expect(scales({ orc: 4 }, 'assault')[0]).toBeCloseTo(threatIn('orc', 'assault') * 4 ** (numbersExponent.assault! - GUILD.strength.numbersExponent), 6);
-    expect(scales({ orc: 12 }, 'assault')[0]).toBeLessThan(scales({ orc: 4 }, 'assault')[0]);
+    for (const t of ['assault', 'defense'] as const) expect(scales({ orc: 12 }, t)[0]).toBeLessThan(scales({ orc: 4 }, t)[0]);
   });
 
   it('a giant rat is weaker than any level-1 Adventurer: enemies come in numbers, not as giants', () => {

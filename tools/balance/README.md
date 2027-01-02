@@ -10,7 +10,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 - **Armor and Resist are roleplay** (`design.json`, explained in `docs/plans/enemy-armor.md`), from 0 to 600 and 0 to 200: a shell
   or a suit of plate is there for a Mace to break, a soft target for a dagger. A pass makes an enemy stronger or weaker by its
   **Health**, within the range `design.json` gives it. Only when that isn't enough does its Armor move from the design; the pass
-  then lists it ("FOR A LOOK"), for the owner to settle by hand. Attacks change only with fight lengths (`groupfit`).
+  then lists it ("FOR A LOOK"), for the owner to settle by hand. Attacks never change in a pass.
 - **How strong an enemy is meant to be:** a human is an even match for one adventurer of its level. Everything else is a typical
   quest for a party of a given level, so many of them at a time (`quest` in `design.json`). That keeps its skulls when the party
   changes: when parties get stronger at high levels, high-level monsters get stronger with them.
@@ -18,8 +18,8 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   `guild.json`): 3 at D rank's levels (1–5), 4 at C (6–10), 5 at B and above (11 on).
 - **Target scores** on a level's typical quest (`strength.typicalScores` in `guild.json`): 80% at level 1, 70% at 5,
   60% at 10, 50% at 15, 40% from 20 up, straight lines between.
-- **Fight length:** 10 rounds at level 1 rising to 18 at level 20 (and on). An enemy type is corrected only when its
-  fights run more than 25% under or 33% over that, and only back to that limit (`groupfit`).
+- **Fight length** has no target (until 0.5 it was 10 rounds at level 1 rising to 18 at level 20). It's reported, and set by the size of
+  the maps, how many enemies a quest type sends and a raid's waves (`questTypes` in `guild.json`), not by the enemies' stats.
 - **Quest difficulty goes by the unit.** An enemy isn't as dangerous in every quest type (a slow golem is far worse when the
   party has to hold a village), so each enemy type has a number of its own in each quest type, hunts included (`threat` in
   `enemies.json`), and a quest's skulls follow from the enemies it sends. (Each quest type's average,
@@ -57,8 +57,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
 1. The adventurers' skill factors (`bestiary-battles PART=factors`), if skills, the AI or the battle rules changed.
 2. Every enemy's `power` one on one, its Health set to what its design takes (`factors`), twice (the second time only those the
    first moved by more than 7%). `KEEP_POWER=1 PART=apply` sets Health alone, after a change to `design.json` or to the party.
-3. Rounds of plain group battles and `groupfit`, each followed by that, until power moves by less than about 5% and fight lengths
-   are in range.
+3. Rounds of plain group battles and `groupfit`, each followed by that, until power moves by less than about 5%.
 4. Battles as each of the seven quest types and `typefit`, twice (the numbers move the levels groups are fought at), the
    second time with other mixes of the groups: what tells the units apart is the variety of quests, more than their seeds.
    Then more battles of the groups `typefit` lists as short of units (`--foes`), until it lists none.
@@ -131,8 +130,8 @@ unlucky map can't drag them all down together; the others fight every cell on th
 - `skilluse` (`SHARD=0 SHARDS=4 MIXES=1`, one process a shard, then `PART=report`) counts each enemy skill's chances and uses.
 - `groupfit` (`REPORTS=g1,g2 PART=fit`, then `PART=apply`) fits the model to plain battles (`--plan groups --count 2
   --levelOffset -3,0,3`), all at once: the win curve, the expected party's correction by level, and each type's `power` as
-  it fights in groups (area attacks and swarms play differently there than one on one). It also moves value from Health
-  to attacks for types whose fights run too long, the other way for those too short (worth and skulls stay the same).
+  it fights in groups (area attacks and swarms play differently there than one on one). Attacks and Health stay as
+  they are.
   After changing enemies, `remeta` brings old reports' model columns up to date, so rounds can be pooled.
 - `typefit` (`REPORTS=ty-assault,ty-defense,... PART=fit`, then `PART=apply`) fits what each quest type makes of its
   enemies to battles fought as that type (`--plan groups --qtype assault`, and posted quests: `--plan levels`): its average
@@ -234,7 +233,58 @@ levels 8, 13, 18 and 20 (give or take 5).
 Impale): a player who places people on purpose gets that, and the AI's party, which doesn't try, makes them look worse than they are
 (`areause`).
 
-## Last calibration
+## Last calibration: longer quests
+
+Quests were made longer: maps of 32×32 for everything but an Assault (30×10) and a Defense (25×25), a second move for 2 AP (Dash) for every
+unit, more enemies in a Subjugation (×1.35), and a Defense in 4 waves. Target fight lengths are gone. Only how dangerous each enemy is in
+each quest type was fitted again (`threat`, `questTypes.threatScale`, `numbersExponent`): enemies' stats and `power` are as they were.
+
+- **Battles:** about 2,600 as each quest type and 4,400 of the check's earlier rounds, with `KEEP_LEVELS=1 KEEP_SHORT=1 MIN_BATTLES=8` (numbers
+  too short of battles moved with their type's average). In the open the party scored 70% where the model says 64%.
+- **Every quest type's enemies count for less** than on the small maps (Subjugation ×0.59 from ×0.71, Collect ×0.62 from ×0.87, Treasure Hunts ×0.45
+  from ×0.7): a party with more room meets fewer of them at once.
+- **A Defense goes by numbers too now** (`numbersExponent` 0.99, its average ×2.23): one to three strong raiders who all come at once are far
+  harder than the model thought (parties score 19%), a dozen in 4 waves easier (68%). The typical miss fell from 37 points to 12.
+- **By hand:** Subjugation's enemies up to level 4 count 8% more, and the correction at level 1 is 0.96 (from 1): parties of three had a harder time of the
+  big patrols than was expected.
+- **The simulated party** Dashes toward its goal, and looks for patrols where it hasn't been (`search` in `questsim.ts`): without that, 6% of
+  low-level Subjugations never ended.
+- **A rank's usual quest** (rivals' promotion trials) is the mix nearest the middle of its skulls now; A rank's had come out half a skull easy, and
+  rivals were promoted three levels too soon.
+
+The expected party against quests at its level's typical skulls, all of them quests no fit has seen (2,200 battles; the last two
+settings by hand came after it, and a check of levels 1 to 5 with them gave 73%, 78%, 68%, 66% and 67%):
+
+| Level | Before | Score | Target | Wins | Rounds (before) | Rounds | p90 |
+|---|---|---|---|---|---|---|---|
+| 1 | 78% | 67% | 80% | 49% | 10.5 | 14.5 | 20 |
+| 3 | 73% | 68% | 75% | 66% | 11.9 | 15.0 | 21 |
+| 5 | 67% | 66% | 70% | 47% | 12.0 | 16.1 | 23 |
+| 8 | 58% | 67% | 64% | 64% | 16.5 | 19.5 | 29 |
+| 10 | 66% | 64% | 60% | 57% | 16.7 | 20.7 | 31 |
+| 13 | 51% | 52% | 54% | 55% | 19.6 | 23.2 | 33 |
+| 15 | 49% | 49% | 50% | 55% | 18.9 | 22.8 | 34 |
+| 18 | 39% | 43% | 44% | 50% | 19.5 | 23.1 | 33 |
+| 20 | 37% | 41% | 40% | 44% | 18.9 | 23.9 | 33 |
+| 23 | 39% | 46% | 40% | 46% | 19.0 | 23.4 | 32 |
+| 25 | 38% | 43% | 40% | 44% | 19.3 | 23.9 | 34 |
+
+| Quest type | Rounds (before) | Rounds | Score | Target | Enemies |
+|---|---|---|---|---|---|
+| Subjugation | 15.0 | 19.5 | 52% | 56% | 9.6 |
+| Collect Resources | 13.2 | 19.3 | 65% | 65% | 6.2 |
+| Explore | 13.5 | 13.2 | 69% | 71% | 5.7 |
+| Assault | 25.1 | 23.3 | 48% | 47% | 10.1 |
+| Defense | 16.3 | 26.3 | 50% | 47% | 13.4 |
+
+Known gaps:
+
+- **Explore isn't longer:** a Dash makes up for the bigger map.
+- **Levels 1, 3 and 4** run 6 or 7 points hard.
+- **Trolls** (67% where 51% is wanted) and **Death Knights** (57% for 46%) run easy, a **Haunting** (52% for 76%), **Wyverns** (40% for 51%) and a **Skeleton
+  Patrol** (64% for 75%) hard, on 29 to 58 battles each.
+
+## The calibration before that
 
 After the review of every enemy skill (`docs/plans/enemy-skills.md`): heals and shields that run out, support for 1 AP, weaker low-level poison
 and harder-hitting high-level skills, with Smite down to ignoring half of Armor and Explore posted at D and C rank only.
@@ -275,7 +325,7 @@ The scores are 3.1 points off their targets on average, and run 2 points low ove
 - **Fire Drakes** (45% where 53% is wanted), **Pit Fiends** (32% for 41%) and a **Worg Pack** (53% for 62%) run hard, the **Vampire's Court** easy
   (61% for 51%), on 26 to 88 battles each. An Incursion (37% for 45%) and a Wolf Pack (59% for 68%) run a little hard too.
 
-## The calibration before that
+## Two calibrations back
 
 A full pass after the move to 3 AP, off hands, the weapon trees and the armor changes (Cloth; Armor and Resist 20 + 2 a level, no longer
 trained; Mana 200 + 20 a level), with every enemy's Armor and Resist chosen anew (`docs/plans/enemy-armor.md`). Before it, the expected
@@ -325,7 +375,7 @@ The scores are 2.6 points off their targets on average (about 1.4 of it would be
   Mountain Lion's Pounce.
 - **Golem Guardians** (38% where 49% is wanted) and Fire Drakes (45% for 54%) run hard, the Dragon's Lair easy (50% for 41%).
 
-## Two calibrations back
+## Three calibrations back
 
 A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies
 that use all their skills, a simulated party that knows when to leave, and quest difficulty by the unit.
@@ -386,7 +436,7 @@ Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles ea
 - **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
   measured.
 
-## Three calibrations back
+## Four calibrations back
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.

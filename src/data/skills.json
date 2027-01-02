@@ -455,9 +455,9 @@
       "cone": { "angle": 60, "interrupt": false, "around": true }
     },
     "dash": {
-      "name": "Dash", "description": "Basic ability. Once your movement AP is spent, use another AP to move.",
+      "name": "Dash", "description": "Basic ability. Move again, once your movement AP is spent. Pick a tile further than one move takes you to do both in one go.",
       "tags": [],
-      "target": "move", "affects": "ally", "range": 0, "cooldown": 2, "ap": 1, "mana": 20
+      "target": "move", "affects": "ally", "range": 0, "cooldown": 0, "ap": 2, "mana": 0
     },
     "stabilize": {
       "name": "Stabilize", "description": "Basic ability. Stop the bleeding of an ally who fell next to you. They stay down, but they live.",

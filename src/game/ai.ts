@@ -84,6 +84,9 @@ function tribe(battle: Battle, u: Unit): Unit[] {
   return battle.living(u.team).filter((a) => a !== u && aiTypeOf(a) === 'tribal');
 }
 
+/** `units`, and for the enemy the raiders on their way too (a Defense's later waves). */
+const withComing = (battle: Battle, units: readonly Unit[], team: Team): readonly Unit[] => (team === 'enemy' && battle.waiting.length ? [...units, ...battle.waiting] : units);
+
 /** Teams whose tribal group has broken and is running (stays broken for the rest of the battle). */
 const routed = new WeakMap<Battle, Set<Team>>();
 
@@ -100,7 +103,8 @@ export const TRIBE_BREAK_HEALTH = 0.3;
  */
 export function tribeRouted(battle: Battle, team: Team): boolean {
   if (routed.get(battle)?.has(team)) return true;
-  const all = battle.units.filter((x) => x.team === team && aiTypeOf(x) === 'tribal');
+  // (Those still on their way count as standing: they know help is coming.)
+  const all = withComing(battle, battle.units, team).filter((x) => x.team === team && aiTypeOf(x) === 'tribal');
   const standing = all.filter((x) => x.alive);
   if (all.length < 2 || standing.length === 0) return false;
   const hp = standing.reduce((a, x) => a + x.hp, 0) / standing.reduce((a, x) => a + x.stats.health, 0);
@@ -113,8 +117,8 @@ export function tribeRouted(battle: Battle, team: Team): boolean {
   return broken;
 }
 
-/** The AP `u` has for skills on `tile`: getting there takes its movement AP. */
-const apAt = (u: Unit, tile: Point) => u.ap - (tile.x === u.x && tile.y === u.y ? 0 : 1);
+/** The AP `u` has for skills on `tile`: getting there takes its movement AP (or, with that spent, a Dash's). */
+const apAt = (battle: Battle, u: Unit, tile: Point) => u.ap - (tile.x === u.x && tile.y === u.y ? 0 : battle.walkCost(u) || 1);
 
 /** Does `u` still have the AP for its basic attack this turn? (`ap`: with this much left.) */
 const hasAttackLeft = (battle: Battle, u: Unit, ap = u.ap) => u.team === battle.phase && battle.canAct(u) && ap >= battle.apCost(u, battle.basicAttack(u));
@@ -359,7 +363,7 @@ function parryWorth(battle: Battle, u: Unit, skill: SkillDef): number {
  */
 export function buffValue(battle: Battle, u: Unit, skill: SkillDef, from: Point, t: Unit, status: string, turns: number): number {
   const pos = t === u ? from : { x: t.x, y: t.y };
-  const actsNow = hasAttackLeft(battle, t, t === u ? apAt(u, from) - battle.apCost(u, skill) : t.ap);
+  const actsNow = hasAttackLeft(battle, t, t === u ? apAt(battle, u, from) - battle.apCost(u, skill) : t.ap);
   const later = Math.max(0, turns - 1);
   const foeTurns = STATUSES[status].tick === 'start' ? turns : later;
   const tiles = (x: Unit) => battle.stat(x, 'movement') / MOVEMENT_PER_TILE;
@@ -518,7 +522,7 @@ interface Option { action: AiAction; score: number; skill: SkillDef }
 /** Everything worth doing from `from`: free actions, or those that cost AP (and that it has the AP for there). */
 function options(battle: Battle, u: Unit, from: Point, wantFree: boolean): Option[] {
   const out: Option[] = [];
-  const ap = apAt(u, from);
+  const ap = apAt(battle, u, from);
   let fleeing: boolean | undefined; // worked out only if a skill would need it
   for (const id of battle.skillIds(u)) {
     const skill = battle.def(u, id);
@@ -616,7 +620,7 @@ function afterUsing(battle: Battle, u: Unit, from: Point, o: Option): Done {
  * (see options). The rest is picked again once the first is done (bestAction). Of equals, the cheaper skill goes first.
  */
 function bestTurn(battle: Battle, u: Unit, from: Point, list: Option[]): Option | null {
-  const ap = apAt(u, from);
+  const ap = apAt(battle, u, from);
   const cost = (o: Option) => battle.apCost(u, o.skill);
   // (With nothing for 1 AP, no two skills fit in a turn.)
   if (ap < 2 || u.bonusMove || !list.some((o) => cost(o) === 1)) return null;
@@ -807,9 +811,10 @@ export function caution(battle: Battle, u: Unit): number {
 /**
  * A side's fighting strength: its total HP times its total attack (the larger of P.Atk and M.Atk per unit), so
  * numbers count twice over, as they do in a real fight (two fighters deal twice the damage and take twice as long to kill).
+ * Raiders still on their way count: the ones here know they're coming.
  */
 export function sideStrength(battle: Battle, team: Unit['team']): number {
-  const units = battle.living(team);
+  const units = withComing(battle, battle.living(team), team);
   const hp = units.reduce((s, u) => s + u.hp, 0);
   const atk = units.reduce((s, u) => s + Math.max(u.stats.pAtk, u.stats.mAtk), 0);
   return hp * atk;
@@ -891,7 +896,7 @@ export function shouldEscape(battle: Battle, u: Unit): boolean {
  * works out (once) where it can get to around enemy arcs, for zoneHazard.
  */
 function reachFor(battle: Battle, u: Unit): Map<string, ReachInfo> {
-  if (!battle.canMove(u)) return new Map([[key(u.x, u.y), { cost: 0, prev: null }]]);
+  if (!battle.walkCost(u)) return new Map([[key(u.x, u.y), { cost: 0, prev: null }]]);
   const reach = battle.reachable(u);
   if (watchesForOverwatch(u)) safeReaches.set(reach, battle.safeReach(u) ?? undefined);
   return reach;
@@ -1126,7 +1131,7 @@ function planMove(battle: Battle, u: Unit): AiPlan {
 
   // Fleeing enemies run for the map edge: the safest edge tile if they can reach one this turn, otherwise along
   // the safest way out (see escapeField): toward an edge away from their foes, not just the nearest one.
-  if (wantsToFlee(battle, u) && battle.canMove(u)) {
+  if (wantsToFlee(battle, u) && battle.walkCost(u)) {
     const risk = (t: Point) => danger.get(key(t.x, t.y))! + hazard(t);
     const exits = tiles.filter((t) => battle.canExitAt(t));
     if (exits.length) return { moveTo: exits.reduce((a, b) => (risk(b) < risk(a) ? b : a)) };
@@ -1572,6 +1577,8 @@ export type AiStep =
   | { do: 'disengage' }
   | { do: 'mode'; mode: number }
   | { do: 'move'; to: Point }
+  /** A second move, for the rest of its AP (see dashOn). */
+  | { do: 'dash'; to: Point }
   | { do: 'escape' }
   | { do: 'use'; id: string; target: Point }
   | { do: 'wait' };
@@ -1580,6 +1587,20 @@ export type AiStep =
 function holdsStill(battle: Battle, u: Unit): boolean {
   return u.statuses.some((s) => STATUSES[s.id]?.dormant) && u.posture !== 'raid' && u.hp >= u.stats.health
     && !battle.living().some((t) => t.team !== u.team && dist(t, u) <= DORMANT_WAKE + EPS);
+}
+
+/**
+ * Where `u` Dashes with the AP it has left after its move: on along its way (running for the edge, making for the
+ * village or its post, or closing in on a foe). Null if there's something worth doing from here instead, or if it can
+ * get at a foe next turn from where it is: then it would only walk into the first blow.
+ */
+function dashOn(battle: Battle, u: Unit): Point | null {
+  if (!battle.canDash(u)) return null;
+  const plan = planTurn(battle, u);
+  if (plan.action || (plan.moveTo.x === u.x && plan.moveTo.y === u.y)) return null;
+  const going = wantsToFlee(battle, u) || raidsOn(battle, u) || defenderLeashed(battle, u);
+  if (!going && battle.knownFoes(u).some((f) => getsTo(battle, u, { ...f.foe, x: f.at.x, y: f.at.y } as Unit, 1))) return null;
+  return plan.moveTo;
 }
 
 /** More free actions than anyone has: a turn always ends. */
@@ -1645,6 +1666,12 @@ export function* aiTurn(battle: Battle, u: Unit): Generator<AiStep, void, void> 
     return;
   }
   if (!u.alive || battle.outcome() || !battle.canAct(u)) return;
+  // On its way somewhere with nobody in reach: it keeps going.
+  const on = plan.action ? null : dashOn(battle, u);
+  if (on) {
+    yield { do: 'dash', to: on };
+    return;
+  }
   yield* aiActions(battle, u);
   // Nimble Escape (Hit and Run): the free move after its attack, then whatever it still has the AP for from there.
   const away = bonusMoveTile(battle, u);
@@ -1668,6 +1695,7 @@ export function takeStep(battle: Battle, u: Unit, step: AiStep): void {
     case 'disengage': battle.disengage(u); break;
     case 'mode': battle.setWeaponMode(u, step.mode); break;
     case 'move': battle.move(u, step.to, watchesForOverwatch(u)); break;
+    case 'dash': battle.dash(u, step.to, watchesForOverwatch(u)); break;
     case 'escape': battle.escape(u); break;
     case 'use': battle.perform(u, step.id, step.target); break;
   }

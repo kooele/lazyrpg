@@ -8,8 +8,8 @@ import type { ApCost, Character, Quest, SkillDef, StatKey, Stats } from '../data
 import { SPECIAL_QUEST_TYPES, STAT_INFO } from '../data/types';
 import { aiTurn, takeStep, turnOrder, watchesForOverwatch, wavering, type AiStep } from '../game/ai';
 import {
-  AP_PER_TURN, Battle, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
-  type BattleEvent, type GroundChange, type MoveResult, type Status, type Unit, shareOf,
+  AP_PER_TURN, Battle, DASH_AP, UNDO_LIMIT, bleedTurns, dirTo, hitKind, isCalm, moveText, stepCost, UNDO_REVEAL_TILES, ambushSpots, deploymentTiles, generateMix, makeUnit, penLine, penText, statEffectPct, statText,
+  type BattleEvent, type DashInfo, type GroundChange, type MoveResult, type Status, type Unit, shareOf,
 } from '../game/battle';
 import { burnsFor, spotKey, toughness } from '../game/ground';
 import { BAR_PAGE, makeRng, skillBarLayout, swapBarSlots } from '../game/character';
@@ -17,6 +17,7 @@ import { DIRS, SIDES, TERRAIN, coverOn, heightAt, key, terrainName, tileOf, type
 import { generateArenaMap, generateMap } from '../game/maps';
 import { drawEffectRim, type EffectLook } from '../art/effectArt';
 import { EFFECT_FRAMES, EffectTiles, type EffectTile } from '../ui/effectTiles';
+import { TileMarks, type MarkLook, type TileMark } from '../ui/tileMarks';
 import { paintMap, repaintMap, type MapPainting } from '../art/terrainArt';
 import { LANDS } from '../data/lands';
 import { GUILD, type ResourceLook } from '../data/guild';
@@ -56,6 +57,9 @@ const ZOOM_MAX = 2;
 const ZOOM_STEP = 1.15;
 /** Scale factor relative to the original 56px tiles (for sizes drawn inside a tile). */
 let K = 1;
+/** Tiles a move gets to, and those it takes a Dash to reach. */
+const MOVE_MARK: MarkLook = { color: 0xf2fdff, fill: 0.28, line: 0.9 };
+const DASH_MARK: MarkLook = { color: 0xb9a2ff, fill: 0.24, line: 0.85 };
 const BOARD_W = 672;
 const BOARD_H = 488;
 const MAP_X = 16;
@@ -194,6 +198,8 @@ export class BattleScene extends Phaser.Scene {
   /** The unit whose skill is being shown (player or enemy). */
   private casterUid: string | null = null;
   private reach = new Map<string, { cost: number; prev: string | null }>();
+  /** Tiles a Dash gets it to, past its move's reach (or once its movement AP is spent). */
+  private dashes = new Map<string, DashInfo>();
   /** Skill chosen for targeting. */
   private action: SkillDef | null = null;
   /**
@@ -207,8 +213,9 @@ export class BattleScene extends Phaser.Scene {
   /**
    * A planned move for the selected unit: where it would end up and the path there. Nothing is processed (no AP
    * spent, no overwatch, nothing new revealed) until the player confirms it; meanwhile skill ranges are shown from there.
+   * `ap`: what it costs (a move 1, a Dash DASH_AP, both for a tile past one move's reach, `via` where the move ends).
    */
-  private plan: { tile: Point; path: Point[] } | null = null;
+  private plan: { tile: Point; path: Point[]; ap: number; via?: Point } | null = null;
   /** The selected unit's faded figure on the planned tile. */
   private ghost: Phaser.GameObjects.Container | null = null;
   private hoverTile: Point | null = null;
@@ -220,6 +227,8 @@ export class BattleScene extends Phaser.Scene {
   private infoPrefix = '';
   /** Tile effects layer (see drawZones), what it last drew, and the flicker animation's phase. */
   private zoneTiles!: EffectTiles;
+  /** The tiles the selected unit can walk to. */
+  private walkMarks!: TileMarks;
   private zoneRims!: Phaser.GameObjects.Graphics;
   private zoneKey = '';
   private zoneFrame = 0;
@@ -349,8 +358,9 @@ export class BattleScene extends Phaser.Scene {
       });
     }
     this.battle = new Battle(map, units, rng, undefined, setup?.options);
+    const waves = this.battle.waveCount > 1 ? ` in ${this.battle.waveCount} waves` : '';
     const what = quest ? `${quest.title}${SPECIAL_QUEST_TYPES.includes(quest.type) ? '' : ` (${quest.rank} rank)`}` : `Quick Battle at level ${stage}`;
-    this.buildBoard(map, units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach!`);
+    this.buildBoard(map, this.battle.units, `${what}: ${foes.length} foe${foes.length > 1 ? 's' : ''} approach${waves}!`);
   }
 
   /**
@@ -432,6 +442,7 @@ export class BattleScene extends Phaser.Scene {
       this.zoneTiles.flicker(this.zoneFrame);
     } });
     this.overlay = this.onMap(this.add.graphics());
+    this.walkMarks = new TileMarks(this, this.onMap(this.add.container()), TILE);
     this.bundleLayer = this.onMap(this.add.graphics());
     this.shownBundles = new Set(this.battle.bundles);
     this.allClear = false;
@@ -518,7 +529,7 @@ export class BattleScene extends Phaser.Scene {
 
   /**
    * Can `u` pick this skill now? While a move is previewed, picking a skill chains the move and then the skill, so
-   * it must still be affordable after the move (not 3 AP skills, not Dash). Toggles and Switch Mode don't move.
+   * it must still be affordable after the move (not 3 AP skills, nothing but free ones after a double move). Toggles and Switch Mode don't move.
    */
   private canPick(u: Unit, id: string): boolean {
     const b = this.battle;
@@ -526,9 +537,7 @@ export class BattleScene extends Phaser.Scene {
     if (!this.asPlanned(() => b.canUseSkill(u, id)) || !b.isReady(u, id)) return false;
     const s = b.def(u, id);
     if (!this.plan || s.switchMode || s.toggleStatus) return true;
-    if (s.target === 'move') return false;
-    const cost = b.apCost(u, s);
-    return u.ap - 1 >= cost;
+    return u.ap - this.plan.ap >= b.apCost(u, s);
   }
 
   /** Where `u` is treated as standing for range previews: the planned tile while its move is being previewed. */
@@ -1214,15 +1223,24 @@ export class BattleScene extends Phaser.Scene {
       }
     }
 
-    // Movement range for the selected unit (hidden while an enemy's reach is shown).
-    if (this.mode === 'select' && sel && b.canMove(sel) && !this.previewAction && !threat) {
-      // Pale fill + bright outline: stays readable on any terrain, including blue water.
-      for (const k of this.reach.keys()) {
-        const [x, y] = k.split(',').map(Number);
-        fill({ x, y }, 0xe8fbff, 0.28);
-        outline({ x, y }, 0xffffff, 0.9, 3);
-      }
+    // Where the selected unit can walk (hidden while an enemy's reach is shown): a move in white, readable on any terrain, blue
+    // water included, and past that (or once the movement AP is spent) where a Dash gets it, for its other 2 AP. The path of a
+    // previewed move is left to the gold below.
+    const marks: TileMark[] = [];
+    if (this.mode === 'select' && sel && !this.previewAction && !threat) {
+      const path = new Set(this.plan?.path.map((p) => key(p.x, p.y)));
+      const mark = (k: string, look: MarkLook) => {
+        const p = tileOf(k);
+        if (!path.has(k)) marks.push({ look, px: MAP_X + p.x * TILE, py: MAP_Y + p.y * TILE });
+        else {
+          fill(p, look.color, look.fill);
+          outline(p, look.color, look.line);
+        }
+      };
+      for (const k of b.canMove(sel) ? this.reach.keys() : []) mark(k, MOVE_MARK);
+      for (const k of this.dashes.keys()) mark(k, DASH_MARK);
     }
+    this.walkMarks.show(marks);
 
     // A previewed move: the path in gold, the planned tile outlined.
     if (this.plan && sel && (this.mode === 'select' || this.mode === 'target')) {
@@ -1353,7 +1371,8 @@ export class BattleScene extends Phaser.Scene {
     this.topBar.removeAll(true);
     const b = this.battle;
     const mine = b.phase === 'player';
-    this.topBar.add(text(this, MAP_X, 8, `Round ${b.round}`, { color: COLORS.dim, fontSize: '13px' }));
+    const coming = this.objective?.coming?.(b);
+    this.topBar.add(text(this, MAP_X, 8, `Round ${b.round}${coming ? ` · ${coming}` : ''}`, { color: COLORS.dim, fontSize: '13px' }));
     this.topBar.add(text(this, MAP_X, 22, mine ? 'YOUR TURN' : 'ENEMY TURN', {
       fontSize: '22px', fontStyle: 'bold', color: mine ? COLORS.info : COLORS.bad,
     }));
@@ -1657,7 +1676,7 @@ export class BattleScene extends Phaser.Scene {
     const interactive = (this.mode === 'select' || this.mode === 'target') && b.phase === 'player';
     const usable = interactive && this.canPick(u, id);
     const why = !interactive || usable ? '' : u.bonusMove && !b.canPay(u, raw) ? "\nHit and Run's free move: only walking, or a Movement, Leap or Teleport skill." : this.plan && b.canUseSkill(u, id) ? "\nCan't follow the planned move (not enough AP left after it)." : u.mp < b.skillMana(u, s) ? `\nNot enough mana (${u.mp}/${b.skillMana(u, s)}).`
-      : s.target === 'move' && !u.moved ? '\nSpend your movement AP first.' : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
+      : !b.canAct(u) ? '\nThis unit\'s turn is over.' : !b.canPay(u, s) ? '\nNot enough AP.' : '';
     const load = b.isThrown(u, id) ? '\nThe dagger has been thrown: not again this battle.' : u.empty?.includes(id) ? '\nEmpty: Reload to shoot again.' : s.loads && !u.empty?.includes(s.loads) ? `\n${SKILLS[s.loads].name} is loaded already.` : '';
     const modeLine = raw.modes ? `\nBow Mode: ${b.modeName(u)} (Switch Mode changes it)` : raw.switchMode && b.modesOf(u) ? `\nNow: ${b.modeName(u)}. Next: ${SKILLS[b.modesOf(u)![(u.weaponMode + 1) % b.modesOf(u)!.length]].modeName}` : '';
     const left = b.usesLeft(u, id);
@@ -1960,7 +1979,8 @@ export class BattleScene extends Phaser.Scene {
     this.selectedUid = u.uid;
     this.threat = null;
     this.reach = this.battle.canMove(u) ? this.battle.reachable(u) : new Map();
-    this.setPlan(keepPlan && this.reach.has(key(keepPlan.tile.x, keepPlan.tile.y)) ? keepPlan.tile : null);
+    this.dashes = this.battle.dashReach(u, this.reach);
+    this.setPlan(keepPlan && this.inWalkReach(keepPlan.tile) ? keepPlan.tile : null);
     this.refresh();
     void this.lookAt(u, 2);
   }
@@ -1999,7 +2019,6 @@ export class BattleScene extends Phaser.Scene {
     this.drawOverlay();
     const c = this.clickWord;
     const how = this.action.target === 'cone' ? `${c} to pick which way to ${this.action.cone?.attack ? 'swing' : 'watch'}`
-      : this.action.target === 'move' ? `${c} a tile to dash to`
       : this.action.target === 'line' ? `${c} how far along the line to ${hasTag(this.action, 'projectile') ? 'shoot' : 'thrust'}`
         : this.action.target === 'self' ? `${c} inside the box to use it`
           : this.action.step ? `${c} a tile next to you${u.engagedWith ? ', or your own to stay where you are' : ''}`
@@ -2216,18 +2235,6 @@ export class BattleScene extends Phaser.Scene {
     }
     this.casterUid = u.uid;
     this.refresh();
-    if (action.target === 'move') {
-      // Dash: a walk paid with an action AP.
-      const result = this.battle.dash(u, tile);
-      this.addLog(`${u.character.name} dashes (${this.battle.skillMana(u, action)} MP).`);
-      this.refresh();
-      await this.animateMove(u, result);
-      this.reach = new Map();
-      if (!u.alive) this.selectedUid = null;
-      this.casterUid = null;
-      this.afterUnitDone();
-      return;
-    }
     await this.resolve(u, action, tile, aim2);
     this.casterUid = null;
     this.afterUnitDone();
@@ -2244,18 +2251,19 @@ export class BattleScene extends Phaser.Scene {
     }
     if (clicked && clicked.team === 'player' && clicked !== u) return this.selectUnit(clicked);
 
-    if (!u || !b.canMove(u)) return;
+    if (!u || !b.walkCost(u)) return;
     const here = tile.x === u.x && tile.y === u.y;
     if (here && this.plan) return this.cancel(); // clicking the unit itself drops the plan
-    if (here || !this.reach.has(key(tile.x, tile.y))) return;
+    if (here || !this.inWalkReach(tile)) return;
     // First click previews the move; clicking the planned tile again makes it.
     if (this.plan && this.plan.tile.x === tile.x && this.plan.tile.y === tile.y) return this.confirmMove();
     this.setPlan(tile);
     this.renderSidebar();
     this.drawOverlay();
-    this.showInfo(this.dangerText(u, tile) + (usingTouch()
-      ? 'Move preview: pick skills to see what they would reach from here. Tap the tile again or Confirm Move to go (tap the unit to cancel).'
-      : 'Move preview: hover or pick skills to see what they would reach from here. Click the tile again or Confirm Move to go (right-click / Esc to cancel).'));
+    const aim = this.plan!.ap > 1 ? 'Move preview.' : usingTouch() ? 'Move preview: pick skills to see what they would reach from here.' : 'Move preview: hover or pick skills to see what they would reach from here.';
+    this.showInfo(`${this.dangerText(u, tile)}${this.walkText(u, tile)}${aim} ` + (usingTouch()
+      ? 'Tap the tile again or Confirm Move to go (tap the unit to cancel).'
+      : 'Click the tile again or Confirm Move to go (right-click / Esc to cancel).'));
   }
 
   /** Show (tile) or clear (null) the selected unit's planned move and its ghost. */
@@ -2267,9 +2275,25 @@ export class BattleScene extends Phaser.Scene {
       this.plan = null;
       return;
     }
-    this.plan = { tile: { x: tile.x, y: tile.y }, path: this.battle.pathTo(this.reach, tile) };
+    const dash = this.dashes.get(key(tile.x, tile.y));
+    const at = { x: tile.x, y: tile.y };
+    this.plan = dash ? { tile: at, path: dash.path, ap: dash.via ? 1 + DASH_AP : DASH_AP, via: dash.via } : { tile: at, path: this.battle.pathTo(this.reach, tile), ap: 1 };
     const c = this.tileCenter(tile);
     this.ghost = this.onMap(this.add.container(c.x, c.y, [this.unitFigure(u, 0, FEET_Y, 52 * K)]).setAlpha(0.5).setDepth(unitDepth(c.y)));
+  }
+
+  /** Can the selected unit walk to `p` now, by a move, a Dash or both? */
+  private inWalkReach(p: Point): boolean {
+    const k = key(p.x, p.y);
+    return this.reach.has(k) || this.dashes.has(k);
+  }
+
+  /** What walking to `tile` costs: "Move Cost: 8 of 16 Movement", or "Double Move: 3 AP". */
+  private walkText(u: Unit, tile: Point): string {
+    const b = this.battle;
+    const dash = this.dashes.get(key(tile.x, tile.y));
+    if (dash) return dash.via ? `Double Move: ${1 + DASH_AP} AP (nothing left to attack with)\n` : `Dash: ${DASH_AP} AP\n`;
+    return `Move Cost: ${moveText(this.reach.get(key(tile.x, tile.y))!.cost)} of ${moveText(b.moveBudget(u))} Movement${u.engagedWith ? ' (Circling)' : ''}\n`;
   }
 
   /** Make the previewed move. */
@@ -2282,7 +2306,10 @@ export class BattleScene extends Phaser.Scene {
     this.showInfo('');
     if (!(await this.walkPlan(u))) return;
     this.mode = 'select';
-    this.refresh();
+    // Done for the turn (a double move): on to the next one who isn't. The turn doesn't end by itself: the move may still be undone.
+    const next = this.battle.canDoMore(u) ? u : this.battle.commandableUnits()[0];
+    if (next) this.selectUnit(next);
+    else this.refresh();
   }
 
   /**
@@ -2291,17 +2318,23 @@ export class BattleScene extends Phaser.Scene {
    */
   private async walkPlan(u: Unit): Promise<boolean> {
     const b = this.battle;
-    const tile = this.plan!.tile;
+    const { tile, via } = this.plan!;
     this.setPlan(null);
-    if (!b.canMove(u) || !this.reach.has(key(tile.x, tile.y))) {
+    if (!b.walkCost(u) || !this.inWalkReach(tile)) {
       this.mode = 'select';
       this.selectUnit(u);
       return false;
     }
-    const result = b.move(u, tile);
-    this.refresh();
-    await this.animateMove(u, result);
+    // A double move: the move, then the Dash on from there, unless something stopped it on the way or it spotted an enemy
+    // (the player may want those AP for something else now).
+    for (const [i, leg] of (via ? [via, tile] : [tile]).entries()) {
+      if (i && (!u.alive || !b.canDash(u) || u.undoBlock === 'spotted' || u.x !== via!.x || u.y !== via!.y)) break;
+      const result = b.canMove(u) ? b.move(u, leg) : b.dash(u, leg);
+      this.refresh();
+      await this.animateMove(u, result);
+    }
     this.reach = new Map();
+    this.dashes = new Map();
     if (u.undoBlock) this.addLog(`${u.character.name} ${u.undoBlock === 'spotted' ? 'spots the enemy' : 'scouts new ground'}: this move can't be undone.`);
     if (!u.alive) {
       this.selectedUid = null;
@@ -2445,15 +2478,15 @@ export class BattleScene extends Phaser.Scene {
       info = `${z.name} (${left} ${unit}${left === 1 ? '' : 's'} left): ${only ? `${only} for Anyone Entering${z.def.endTurnHits > 1 ? `, x${z.def.endTurnHits} If a Turn Ends Here` : ' or Ending a Turn Here'}` : `${who}${inside}${end}`}${z.def.leaves ? `; Then ${z.def.leaves.name}` : ''}\n${info}`;
     }
     // Walking through zones: warn before the move.
-    if (this.mode === 'select' && u && this.reach.has(key(tile.x, tile.y)) && (tile.x !== u.x || tile.y !== u.y)) {
-      const path = b.pathTo(this.reach, tile);
+    if (this.mode === 'select' && u && this.inWalkReach(tile) && (tile.x !== u.x || tile.y !== u.y)) {
+      const path = this.dashes.get(key(tile.x, tile.y))?.path ?? b.pathTo(this.reach, tile);
       const hits = path.reduce((n, p) => n + b.zonesAt(p).filter((z) => !z.def.delayed).length, 0);
-      info = `Move Cost: ${moveText(this.reach.get(key(tile.x, tile.y))!.cost)} of ${moveText(b.moveBudget(u))} Movement${u.engagedWith ? ' (Circling)' : ''}\n${info}`;
+      info = `${this.walkText(u, tile)}${info}`;
       if (hits) info = `⚠ Path Crosses ${hits} Zone Tile${hits === 1 ? '' : 's'} (~${b.zoneDanger(u, path)} dmg incl. ending here)\n${info}`;
     }
     // Who could hit the unit there, or on the tile it's on.
     const mine = !!u && this.mode === 'select' && u.team === 'player' && b.canAct(u);
-    if (mine && ((tile.x === u.x && tile.y === u.y) || this.reach.has(key(tile.x, tile.y)))) info = `${this.dangerText(u, tile)}${info}`;
+    if (mine && ((tile.x === u.x && tile.y === u.y) || this.inWalkReach(tile))) info = `${this.dangerText(u, tile)}${info}`;
     else if (this.showThreats && b.phase === 'player') {
       const n = b.dangerMap().get(key(tile.x, tile.y)) ?? 0;
       if (n) info = `→ In Reach of ${n} Enem${n === 1 ? 'y' : 'ies'} Next Turn\n${info}`;
@@ -2473,7 +2506,6 @@ export class BattleScene extends Phaser.Scene {
 
   private previewLines(u: Unit, s: SkillDef, tile: Point, from: Point): string {
     const b = this.battle;
-    if (s.target === 'move') return `→ Dash Here (${b.skillMana(u, s)} MP, 1 AP)`;
     if (s.cone && !s.cone.attack) return `→ Watch ${s.cone.around ? 'These Tiles' : 'This Cone'} until Your Next Turn`;
     if (s.zone?.delayed) {
       const z = s.zone;
@@ -2685,6 +2717,12 @@ export class BattleScene extends Phaser.Scene {
       case 'move':
         if (b.visibleTiles('player').has(key(step.to.x, step.to.y))) await this.lookAt(step.to);
         await this.animateMove(u, b.move(u, step.to, watchesForOverwatch(u)));
+        return;
+      case 'dash':
+        if (b.visibleTiles('player').has(key(step.to.x, step.to.y))) await this.lookAt(step.to);
+        await this.animateMove(u, b.dash(u, step.to, watchesForOverwatch(u)));
+        // Out of sight, whether it moved is hidden too.
+        if (!(quiet && !this.seen(u))) this.addLog(`${this.who(u)} ${this.seen(u) ? 'dashes' : 'acts'}.`);
         return;
       case 'use':
         await this.enemyUse(u, step.id, step.target);
@@ -2945,6 +2983,18 @@ export class BattleScene extends Phaser.Scene {
       summary.push(`${e.name} fails (${e.status})`);
       return;
     }
+    if (e.type === 'wave') {
+      for (const uid of e.raiders) {
+        const t = this.battle.unit(uid);
+        this.createUnitView(t);
+        this.views.get(uid)!.container.setVisible(this.battle.canSee('player', t));
+      }
+      const n = e.raiders.length;
+      this.addLog(`Wave ${e.n} of ${e.of}: ${n} more raider${n === 1 ? ' comes' : 's come'} for the village${e.n === e.of ? ', the last of them' : ''}.`);
+      toast(this, `Wave ${e.n} of ${e.of}: ${n} more raider${n === 1 ? '' : 's'}!`, COLORS.bad);
+      this.renderTopBar();
+      return;
+    }
     if (e.type === 'plunder') {
       for (const uid of e.raiders) this.floatText(this.battle.unit(uid), 'Plunders', '#ff8a5c', index * 120);
       const n = e.raiders.length;
@@ -3187,7 +3237,8 @@ export class BattleScene extends Phaser.Scene {
     } else {
       const conditions = this.battle.conditions(outcome, makeRng(Date.now() & 0xffffffff));
       // Units brought in mid-battle (summons, a slime's split) leave no loot and don't count toward the quest's numbers.
-      const enemies = this.battle.units.filter((u) => u.team === 'enemy' && !u.spawned);
+      // Raiders who hadn't come yet do, as not beaten.
+      const enemies = [...this.battle.units, ...this.battle.waiting].filter((u) => u.team === 'enemy' && !u.spawned);
       const hunt = this.manhunt(outcome);
       const captives = [...enemies.filter((u) => u.surrendered).map((u) => u.character), ...hunt.caught];
       // Killed: fell in battle (not fled, not surrendered). They leave loot once the enemy is driven off.

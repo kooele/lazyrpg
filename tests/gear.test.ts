@@ -243,10 +243,10 @@ describe('bows', () => {
 
   it('another weapon\'s Basic Attack takes its slot on the bar, and the mode is remembered for the next bow', () => {
     const c = kit('bow');
-    c.skillBar = ['overwatch', 'bow_attack', 'dash'];
+    c.skillBar = ['overwatch', 'bow_attack'];
     c.weaponMode = 'bow_strike';
     c.weapon = gear('spear');
-    expect(skillBarLayout(c).slice(0, 3)).toEqual(['overwatch', 'basic_attack', 'dash']);
+    expect(skillBarLayout(c).slice(0, 3)).toEqual(['overwatch', 'basic_attack', null]);
     c.weapon = gear('bow', 'fine');
     const u = makeUnit(c, 'player', { x: 1, y: 1 });
     expect(new Battle(openMap(), [u], makeRng(1)).modeName(u)).toBe('Melee');

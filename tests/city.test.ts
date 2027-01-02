@@ -486,11 +486,11 @@ describe('ranks and the leaderboard', () => {
     let typed = 0, raw = 0;
     const n = 60;
     for (let i = 0; i < n; i++) {
-      const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('B', 1, makeRng(900 + i), false, t));
-      // All within the B range (Defense's bigger wave too), give or take a group that can't quite fit...
+      const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('A', 1, makeRng(900 + i), false, t));
+      // All within the A range (Defense's bigger raid too), give or take a group that can't quite fit...
       for (const q of [subj, assault, defense]) {
-        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
-        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
+        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.A.skulls[0] - 1);
+        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.A.skulls[1] + 1);
       }
       typed += dangerRating(subj) - dangerRating(defense);
       // ...but fought edge to edge (no type), the Defense's group is the weaker one.

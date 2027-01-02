@@ -8,7 +8,8 @@
 //     enemy type in each quest type (threat in enemies.json): how dangerous it is there next to a plain fight. In steps:
 //       - Each quest type's average (questTypes.threatScale in guild.json), each group weighing as much as the board (or the
 //         Hunter's Guild) posts it: what an enemy goes by that has no number of its own there. In an Assault it's how much
-//         the enemies' numbers count instead (questTypes.numbersExponent), as they hold posts and are taken a post at a time.
+//         the enemies' numbers count instead (questTypes.numbersExponent), as they hold posts and are taken a post at a time;
+//         in a Defense both, as the raiders come in waves.
 //       - Each enemy type's own, by its share of each quest's power, every battle alike, held toward the average by a ridge
 //         (the one of RIDGES that predicts quests left out of the fit best). Enemies with under MIN_BATTLES battles there
 //         keep the average. A battle counts by the enemy's share of its group's power, so a boss with a crowd around it needs
@@ -47,8 +48,8 @@ const FOLDS = 3;
 const RIDGES = [40, 20, 10, 5, 2, 1];
 /** (MIN_BATTLES=8 for refitting part of the numbers, with KEEP_SHORT, after enemies' skills changed.) */
 const MIN_BATTLES = Number(process.env.MIN_BATTLES ?? 16);
-/** Quest types whose number is how much the enemies' numbers count, and the values tried. */
-const BY_NUMBERS: ReadonlySet<QuestType> = new Set<QuestType>(['assault']);
+/** Quest types in which the enemies' numbers count for less (whether they have an average as well), and the values tried. */
+const BY_NUMBERS: ReadonlyMap<QuestType, { average: boolean }> = new Map<QuestType, { average: boolean }>([['assault', { average: false }], ['defense', { average: true }]]);
 const NUMBERS = Array.from({ length: 33 }, (_, i) => Math.round((0.9 + i * 0.03) * 100) / 100);
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 
@@ -134,9 +135,15 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   /** A quest type's average (or how much numbers count), each group weighing as it's posted. */
   const average = (type: QuestType, rows: Row[]): { ln: number; numbers?: number } => {
     const fitRow = (r: Row, numbers?: number): FitRow => ({ offset: a + b * rate(r, () => 0, numbers).x + levelPart(r), features: [[0, -b]], n: r.weight * r.scores.length, sum: r.weight * sum(r.scores) });
-    if (!BY_NUMBERS.has(type)) return { ln: ridgeLogit(rows.map((r) => fitRow(r)), [0], [0])[0] };
-    const loss = (e: number) => sum(rows.map((r) => { const f = fitRow(r, e); const p = predict([0], f); return -f.sum * Math.log(p) - (f.n - f.sum) * Math.log(1 - p); }));
-    return { ln: 0, numbers: NUMBERS.map((e) => ({ e, l: loss(e) })).reduce((x, y) => (y.l < x.l ? y : x)).e };
+    const by = BY_NUMBERS.get(type);
+    if (!by) return { ln: ridgeLogit(rows.map((r) => fitRow(r)), [0], [0])[0] };
+    const tried = NUMBERS.map((numbers) => {
+      const list = rows.map((r) => fitRow(r, numbers));
+      const ln = by.average ? ridgeLogit(list, [0], [0])[0] : 0;
+      return { ln, numbers, loss: sum(list.map((f) => { const p = predict([ln], f); return -f.sum * Math.log(p) - (f.n - f.sum) * Math.log(1 - p); })) };
+    });
+    const { ln, numbers } = tried.reduce((x, y) => (y.loss < x.loss ? y : x));
+    return { ln, numbers };
   };
   /** How many battles each enemy type has had, each by its share of the quest's power. */
   const battlesOf = (rows: Row[], avg: { ln: number; numbers?: number }): Map<string, number> => {
@@ -199,7 +206,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       const short = [...sentIn(type)].filter(([t]) => (battles.get(t) ?? 0) < MIN_BATTLES);
       if (short.length) shorts.push(`${type}: ${short.map(([t]) => `${t} ${(battles.get(t) ?? 0).toFixed(1)}`).join(', ')}: --qtype ${type} --foes ${[...new Set(short.flatMap(([, g]) => g))].join(',')}`);
       report.push(`${type}: ${sum(rows.map((r) => r.scores.length))} battles of ${rows.length} quests. Typical miss in score, quests left out of the fit: ${one.posted.toFixed(1)} points with the average alone, ${each.posted.toFixed(1)} with enemies' own (every battle alike: ${one.alike.toFixed(1)}, ${each.alike.toFixed(1)}; ridge ${ridges[type]})\n`
-        + `  ${avg.numbers ? `numbersExponent ${avg.numbers} (now ${GUILD.questTypes.numbersExponent[type]})` : `average ${fits[type].scale} (now ${GUILD.questTypes.threatScale[type]})`}; ${list.length} enemies' own: ${list.map(([t, v]) => `${t} ${v}`).join(', ')}\n`);
+        + `  ${avg.numbers ? `numbersExponent ${avg.numbers} (now ${GUILD.questTypes.numbersExponent[type]}), ` : ''}average ${fits[type].scale} (now ${GUILD.questTypes.threatScale[type]}); ${list.length} enemies' own: ${list.map(([t, v]) => `${t} ${v}`).join(', ')}\n`);
     }
     if (!process.env.KEEP_LEVELS) byLevel = ridgeLogit(left, byLevel, LEVELS.map(() => 4 / (4 * b * b)));
   }

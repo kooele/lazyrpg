@@ -59,6 +59,7 @@ export interface RunResult {
 /** What losing all of the party's Health costs, as a share of a won quest's value. */
 export const HEALTH_WEIGHT = 0.5;
 
+/** Rounds after which a simulated battle is called off. */
 export const ROUND_CAP = 40;
 
 /**

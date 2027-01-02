@@ -148,7 +148,7 @@ export function checkEncounters(state: GameState, rng: Rng, road = 0, path = 0):
 /** Where the party fights a group it met: the country thereabouts, with the road running through it if it was on one. */
 export function encounterMap(e: Pick<TravelEncounter, 'site' | 'path'>, rng: Rng, entry: Side): BattleMap {
   const lands = landsAround(e.site);
-  return generateMap(rng, undefined, undefined, entry, lands[Math.floor(rng() * lands.length)], !e.path);
+  return generateMap(rng, E().mapSize, E().mapSize, entry, lands[Math.floor(rng() * lands.length)], !e.path);
 }
 
 /** "the Wolf Pack", "the Feral Dogs" (group names are collective nouns or plurals: "the" fits both). */

@@ -8,7 +8,7 @@ import { classic } from './classic';
 import statsJson from '../src/data/stats.json';
 import { STAT_CONFIG, parseStatConfig } from '../src/data/stats';
 import type { Character, SkillDef } from '../src/data/types';
-import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, fear, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
+import { DEFEND_LEASH, RAID_ENGAGE, WANDER_PACE, aiTurn, takeStep, bestAction, defenderLeashed, inContact, raidsOn, holdFirmOdds, caution, fear, holdsFirm, planTurn, wanderStep, preferredMode, runAiTurn, shouldDisengage, shouldSurrender, sideStrength, threatAt, tribeRouted, wantsToFlee, watchesForOverwatch } from '../src/game/ai';
 import { Battle, bundleTiles, wanderTiles, defenseMultiplier, resistChance, deploymentTiles, generateMix, makeEnemy, makeUnit, statEffectPct, statText, type Team, type Unit } from '../src/game/battle';
 import { allSkills, bodyGain, skillBarLayout, swapBarSlots, bodyPoints as bodyPointsOf, bodyStats, createCharacter, deriveStats, enemyStats, freePoints, grantXp, isUnlocked, makeRng, pointsUsed, sanitizeLoadout } from '../src/game/character';
 import { randomAdventurer } from '../src/game/people';
@@ -19,7 +19,7 @@ import { GAME_VERSION, parseSave, serializeSave, versionLine } from '../src/game
 import { skillShape } from '../src/game/reach';
 import { advanceDays, newCampaign } from '../src/game/city';
 import { demoMix, newDemo, resolveDemoBattle } from '../src/game/demo';
-import { OBJECTIVES, fightsAtRange, hideoutPosts, payoutShare, raidSides } from '../src/game/objective';
+import { OBJECTIVES, fightsAtRange, hideoutPosts, payoutShare, raidSides, raidWaves } from '../src/game/objective';
 import { GUILD } from '../src/data/guild';
 import { makeQuest, questDifficulty, usualQuest } from '../src/game/board';
 
@@ -578,7 +578,8 @@ describe('skills', () => {
     ]);
     battle.perform(spear, 'overwatch', { x: 7, y: 3 });
     expect([...spear.overwatch!.tiles].filter((k) => k.startsWith('7')).sort()).toEqual(['7,2', '7,3', '7,4']); // range 2 rounds: 2-over-1-up is inside the arc
-    // The AP left over can still be spent, but walking off (Dash) ends the watch.
+    // Walking off ends the watch.
+    Object.assign(spear, { ap: 2 });
     battle.dash(spear, { x: 5, y: 1 });
     expect(spear).toMatchObject({ ap: 0, overwatch: null });
   });
@@ -593,12 +594,15 @@ describe('skills', () => {
     expect(battle.usableFreeActions(k)).toEqual(['pocket_sand']);
     expect(battle.commandableUnits()).toEqual([k]);
     battle.perform(k, 'pocket_sand', { x: 2, y: 1 });
-    // An AP left over, but engaged (no Dash) and with no 1 AP skill to spend it on.
+    // An AP left over, but no 1 AP skill to spend it on.
     expect(k.ap).toBe(1);
     expect(battle.canDoMore(k)).toBe(false);
     expect(battle.commandableUnits()).toEqual([]);
-    // Free of the engagement, it could still Dash.
+    // With two it could still Dash, once it's free of the engagement.
+    k.ap = 2;
+    expect(battle.canDash(k)).toBe(false);
     battle.disengage(k);
+    expect(battle.canDash(k)).toBe(true);
     expect(battle.canDoMore(k)).toBe(true);
   });
 
@@ -2140,7 +2144,7 @@ describe('action points, mana and Dash', () => {
     battle.perform(a, 'bow_attack', { x: 5, y: 1 });
     expect(a).toMatchObject({ ap: 1, moved: true, acted: false }); // the movement AP went first
     expect(battle.canMove(a)).toBe(false);
-    expect(battle.canUseSkill(a, 'dash')).toBe(true); // but Dash walks for the last one
+    expect(battle.canDash(a)).toBe(false); // nor the 2 AP for a Dash
   });
 
   it('1 AP uses the movement AP first; 3 AP uses everything, so it cannot follow a move; free actions always work', () => {
@@ -2191,7 +2195,7 @@ describe('action points, mana and Dash', () => {
     expect(() => battle.perform(a, 'arcane_bolt', { x: 4, y: 1 })).toThrow(/mana/);
   });
 
-  it('Dash: only once the movement AP is spent; 1 AP, 20 mana and a 1-turn cooldown', () => {
+  it('Dash: a second move for 2 AP, no mana and no cooldown, once the movement AP is spent', () => {
     const { battle, units: [a] } = setup(openMap(18, 13), [
       { c: hero('bow'), team: 'player', at: { x: 1, y: 1 } },
       { c: hero(), team: 'enemy', at: { x: 16, y: 11 } },
@@ -2203,23 +2207,75 @@ describe('action points, mana and Dash', () => {
     expect(battle.canTarget(a, SKILLS.dash, { x: 9, y: 1 })).toBe(true);
     expect(battle.canTarget(a, SKILLS.dash, { x: 10, y: 1 })).toBe(false); // Movement 16 = 4 tiles
     battle.dash(a, { x: 9, y: 1 });
-    expect(a).toMatchObject({ x: 9, y: 1, ap: 1, mp: 180, acted: false });
-    expect(battle.canUndoMove(a)).toBe(false);
+    expect(a).toMatchObject({ x: 9, y: 1, ap: 0, mp: a.stats.mana, acted: false });
     battle.endPhase();
     battle.endPhase();
     battle.move(a, { x: 9, y: 2 });
-    expect(battle.canUseSkill(a, 'dash')).toBe(false); // cooldown: not the very next turn
+    expect(battle.canDash(a)).toBe(true); // every turn
+    // After a skill for 1 AP (the movement AP goes first), the other two still walk.
     battle.endPhase();
     battle.endPhase();
-    battle.move(a, { x: 9, y: 3 });
-    expect(battle.canUseSkill(a, 'dash')).toBe(true);
+    Object.assign(a, { ap: 2, moved: true });
+    expect(battle.canDash(a)).toBe(true);
+    a.ap = 1;
+    expect(battle.canDash(a)).toBe(false);
+  });
+
+  it('a double move: tiles past one move are reached by a move and then a Dash; the way there, and both undone at once', () => {
+    const { battle, units: [a] } = setup(openMap(18, 13), [
+      { c: hero('bow'), team: 'player', at: { x: 1, y: 1 } },
+      { c: hero(), team: 'enemy', at: { x: 16, y: 11 } },
+    ]);
+    const reach = battle.reachable(a);
+    const far = battle.dashReach(a);
+    for (const k of far.keys()) expect(reach.has(k)).toBe(false);
+    expect(reach.has('5,1') && far.has('6,1') && far.has('9,1')).toBe(true);
+    expect(far.has('10,1')).toBe(false); // two moves of 4 tiles
+    const d = far.get('9,1')!;
+    expect(d.path).toHaveLength(8);
+    expect(d.path.at(-1)).toEqual({ x: 9, y: 1 });
+    expect(reach.has(`${d.via!.x},${d.via!.y}`)).toBe(true);
+    battle.move(a, d.via!);
+    // Now only the Dash is left: one move from here.
+    expect(battle.dashReach(a).get('9,1')!.via).toBeUndefined();
+    battle.dash(a, { x: 9, y: 1 });
+    expect(a).toMatchObject({ x: 9, y: 1, ap: 0, undoBlock: 'scouted' }); // (that far, it sees too much new ground to take back)
+    Object.assign(a, { locked: false, undoBlock: undefined });
+    expect(battle.canUndoMove(a)).toBe(true);
+    battle.undoMove(a);
+    expect(a).toMatchObject({ x: 1, y: 1, ap: 3, moved: false, walked: false });
+    // Not with an AP gone, while engaged, or Pinned.
+    a.ap = 2;
+    expect(battle.dashReach(a).size).toBe(0);
+  });
+
+  it('enemies Dash too: on toward a party out of reach, but not into the first blow of one they can get at next turn', () => {
+    const run = (x: number) => {
+      const { battle, units: [, e] } = setup(openMap(30, 9), [
+        { c: hero('sword'), team: 'player', at: { x: 1, y: 4 } },
+        { c: hero('sword', [], 'E'), team: 'enemy', at: { x, y: 4 } },
+      ]);
+      battle.endPhase();
+      const steps = [];
+      for (const s of aiTurn(battle, e)) {
+        steps.push(s.do);
+        takeStep(battle, e, s);
+      }
+      return { steps, walked: x - e.x };
+    };
+    const far = run(25);
+    expect(far.steps).toEqual(['move', 'dash']);
+    expect(far.walked).toBeGreaterThan(6);
+    const near = run(11); // 10 tiles off: after one move (4) it can strike next turn
+    expect(near.steps).not.toContain('dash');
+    expect(run(5).steps).toContain('use');
   });
 });
 
 describe('skill bar', () => {
-  it('defaults to basic attack, Overwatch, Dash, then the rest; padded to pages of 10', () => {
+  it('defaults to basic attack, Overwatch, then the rest (no Dash: it is picked on the map); padded to pages of 10', () => {
     const c = hero('bow', ['kick', 'execute']);
-    expect(skillBarLayout(c).slice(0, 6)).toEqual(['bow_attack', 'overwatch', 'dash', 'switch_mode', 'kick', 'execute']);
+    expect(skillBarLayout(c).slice(0, 6)).toEqual(['bow_attack', 'overwatch', 'switch_mode', 'kick', 'execute', null]);
     expect(skillBarLayout(c)).toHaveLength(10);
   });
 
@@ -2233,13 +2289,13 @@ describe('skill bar', () => {
     const bar = skillBarLayout(c);
     expect(bar.indexOf('kick')).toBe(-1);
     expect(bar.indexOf('execute')).toBe(8); // after the last used slot (8)
-    expect(bar.filter(Boolean)).toHaveLength(5);
+    expect(bar.filter(Boolean)).toHaveLength(4);
   });
 
   it('more than 10 skills (or a drop past page 1) adds pages', () => {
-    const c = hero('staff', ['magic_bolt', 'arcane_bolt', 'arcane_pulse', 'arcane_shift', 'fireball', 'freeze', 'heal', 'cleanse']);
+    const c = hero('staff', ['magic_bolt', 'arcane_bolt', 'arcane_pulse', 'arcane_shift', 'fireball', 'freeze', 'heal', 'cleanse', 'ignite']);
     c.level = 7;
-    expect(skillBarLayout(c)).toHaveLength(20); // 1 weapon + 8 tree + 2 basic = 11
+    expect(skillBarLayout(c)).toHaveLength(20); // 1 weapon + 9 tree + 1 basic = 11
     const d = hero('bow');
     swapBarSlots(d, 1, 23);
     expect(skillBarLayout(d)).toHaveLength(30);
@@ -3692,7 +3748,9 @@ describe('Assault: the hideout, its posts and defenders', () => {
     expect(inContact(battle, d)).toBe(false);
     enemyTurn();
     expect(dist(d, d.post)).toBeLessThan(away);
-    // Badly hurt: it falls back to the next post, and holds that one even with the hero in sight.
+    // Badly hurt: it falls back to the next post, and holds that one even with the hero in sight. (Further than it gets in a
+    // turn, a Dash included.)
+    Object.assign(d, { x: 12, y: 5 });
     Object.assign(h, { x: d.x - 3, y: 5 });
     d.hp = Math.floor(d.stats.health * 0.4);
     const before = dist(d, { x: 26, y: 5 });
@@ -3880,6 +3938,56 @@ describe('Defense: the village, raiders and plunder', () => {
     expect(battle.plundered).toBeCloseTo(0.1);
     expect(OBJECTIVES.defense.completion(battle)).toBeCloseTo(0.9);
     expect(OBJECTIVES.defense.status(battle)).toBe('Village 90% · undefended');
+  });
+
+  it('the raid comes in waves: as even as they can be, the strongest last', () => {
+    const waves = raidWaves([1, 5, 1, 3, 1, 1, 3], 3);
+    expect([0, 1, 2].map((w) => waves.filter((x) => x === w).length)).toEqual([2, 2, 3]);
+    expect(waves[1]).toBe(2);
+    // A small raid comes in fewer waves, two raiders in each at least.
+    expect(raidWaves([4, 4, 4, 4], 3)).toEqual([1, 0, 1, 0]);
+    expect(raidWaves([4, 4, 4], 3)).toEqual([0, 0, 0]);
+    expect(raidWaves([9], 3)).toEqual([0]);
+  });
+
+  it('the next wave comes when it is due, or soon after the last raider is gone; the battle goes on until the last one', () => {
+    const raid = () => {
+      const h = makeUnit(hero('sword'), 'player', { x: 9, y: 9 });
+      const rs = [0, 1, 2].map((wave) => Object.assign(makeUnit(hero('sword', [], `R${wave}`), 'enemy', { x: 0, y: 2 + wave }), { posture: 'raid', wave }));
+      const battle = new Battle(openMap(18, 18), [h, ...rs], makeRng(1), STAT_CONFIG, { partyCanExit: true, village: [{ x: 9, y: 9 }], plunderPerRaider: 0.1, waves: { every: 5, rest: 2 } });
+      const round = () => {
+        battle.endPhase();
+        return battle.endPhase();
+      };
+      return { battle, h, rs, round };
+    };
+    const { battle, rs, round } = raid();
+    expect(battle.units).toHaveLength(2);
+    expect(battle.waiting).toEqual([rs[1], rs[2]]);
+    expect([battle.waveCount, battle.wavesCome, battle.nextWaveAt]).toEqual([3, 1, 6]);
+    expect(OBJECTIVES.defense.status(battle)).toBe('Village 100% · Wave 1/3');
+    expect(OBJECTIVES.defense.coming!(battle)).toBe('Next Wave in 5');
+    for (let r = 1; r < 5; r++) expect(round().some((e) => e.type === 'wave')).toBe(false);
+    expect(round()).toContainEqual({ type: 'wave', raiders: [rs[1].uid], n: 2, of: 3 }); // round 6
+    expect(battle.units).toContain(rs[1]);
+    expect(battle.round).toBe(6);
+    // Both gone: the last wave comes 2 rounds later, not in 5. Until it does, the battle isn't won.
+    rs[0].alive = rs[1].alive = false;
+    expect(battle.outcome()).toBeNull();
+    expect(OBJECTIVES.defense.finalCompletion!(battle, 'left')).toBe(0);
+    expect(round().some((e) => e.type === 'wave')).toBe(false);
+    expect(OBJECTIVES.defense.status(battle)).toBe('Village 100% · Wave 2/3');
+    expect(OBJECTIVES.defense.coming!(battle)).toBe('Next Wave in 1');
+    expect(round()).toContainEqual({ type: 'wave', raiders: [rs[2].uid], n: 3, of: 3 });
+    expect(battle.waiting).toEqual([]);
+    expect(OBJECTIVES.defense.coming!(battle)).toBeNull();
+    expect(battle.outcome()).toBeNull();
+    rs[2].alive = false;
+    expect(battle.outcome()).toBe('victory');
+    // The raiders on the map know the others are coming: their side is as strong as all of them.
+    const all = raid();
+    const hp = all.rs.reduce((n, u) => n + u.hp, 0);
+    expect(sideStrength(all.battle, 'enemy')).toBe(hp * all.rs.reduce((n, u) => n + Math.max(u.stats.pAtk, u.stats.mAtk), 0));
   });
 
   it('a raider heads for the village until a party member comes near, then fights', () => {

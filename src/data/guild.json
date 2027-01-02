@@ -45,20 +45,21 @@
       "A": { "subjugation": 35, "collect": 5, "explore": 0, "assault": 30, "defense": 25 },
       "S": { "subjugation": 35, "collect": 5, "explore": 0, "assault": 30, "defense": 25 }
     },
-    "_enemyScale": "How many enemies each type sends, relative to the group its skulls would bring: Collect Resources and Explore fewer (but stronger), Defense more (but weaker), a wave of raiders. makeQuest picks the group so that what it really sends (with threatScale) fits the rolled skulls: Defense sends more but weaker raiders, not a stronger wave. Hand-set.",
-    "enemyScale": { "subjugation": 1, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.4, "bounty": 0.85, "treasure": 0.85 },
+    "_enemyScale": "How many enemies each type sends, relative to the group its skulls would bring: Subjugation more (but weaker), for big patrols on its big map, Collect Resources and Explore fewer (but stronger), Defense more (but weaker), for its waves of raiders. makeQuest picks the group so that what it really sends (with threatScale) fits the rolled skulls: Defense sends more but weaker raiders, not a stronger wave. Hand-set.",
+    "enemyScale": { "subjugation": 1.35, "collect": 0.85, "explore": 0.85, "assault": 1, "defense": 1.6, "bounty": 0.85, "treasure": 0.85 },
     "_threatScale": "How dangerous enemies are in each quest type next to a plain fight edge to edge (the strength model's own yardstick) is a number for each enemy type (threat in enemies.json): its power, and so the quest's skulls, gold and renown, and rival parties' chances, is multiplied by it, and makeQuest picks a smaller or bigger group to fit the rolled skulls. These are the averages, for enemies without a number of their own there (too few battles to tell). Fitted by tools/balance (typefit.sim.ts).",
-    "threatScale": { "subjugation": 0.71, "collect": 0.87, "explore": 0.68, "assault": 1, "defense": 1.1, "bounty": 0.84, "treasure": 0.7 },
-    "_numbersExponent": "In an Assault the enemies' numbers also count for less, by this in place of strength.numbersExponent: the hideout's defenders hold posts and are taken a post at a time, so a pack is worth far less than in the open and a lone dragon as much as ever. (So its average in threatScale is 1.) Fitted by typefit.sim.ts too.",
-    "numbersExponent": { "assault": 1.35 },
+    "threatScale": { "subjugation": 0.59, "collect": 0.62, "explore": 0.72, "assault": 1, "defense": 2.23, "bounty": 0.71, "treasure": 0.45 },
+    "_numbersExponent": "In an Assault and a Defense the enemies' numbers also count for less, by this in place of strength.numbersExponent: a hideout's defenders hold posts and are taken a post at a time, and raiders come in waves, so a pack is worth far less than in the open. A lone dragon is worth as much as ever in an Assault (its average in threatScale is 1), and more in a Defense. Fitted by typefit.sim.ts too.",
+    "numbersExponent": { "assault": 1.41, "defense": 0.99 },
     "_rewardScale": "Each type's gold and renown on top of what its (scaled) strength pays: for what its strength doesn't show (a long walk to map an area, loot left behind). A Bounty Hunt's and a Treasure Hunt's count for renown only (what claiming them costs): they pay no gold (see bounty and treasure below).",
     "rewardScale": { "subjugation": 1, "collect": 1, "explore": 1, "assault": 1, "defense": 1, "bounty": 1, "treasure": 1 },
     "defense": {
-      "_comment": "Defense: the village sits near the middle of the map (src/game/maps.ts generateVillageMap), fenced, and the party starts in it. The raiders come in one wave, down the village's road and from the two sides next to it, and head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles; villageShift: how many tiles the village sits off the map's middle, away from the road (toward the side the raiders don't come from).",
+      "_comment": "Defense: the village sits near the middle of the map (src/game/maps.ts generateVillageMap), fenced, and the party starts in it. The raiders come in waves.count waves (fewer for a small raid: at least two raiders a wave), the strongest of them last, each down the village's road and from the two sides next to it. The next wave comes waves.every rounds after the last, or waves.rest rounds after the last raider on the map is gone, if that's sooner. They head for the village, fighting whoever comes near (ai.ts RAID_ENGAGE). At the end of each round, if no party member stands in the village, every raider in it carries off plunderPerRaider of it. Completion is the share of the village left (fullAt.defense pays in full). The battle is won once every raider of every wave is killed, captured or has fled. If the party leaves early or falls, the village is lost (completion 0), unless no more are coming and every raider still on the map was already running: then it's scored as it stands. mapSize: the map's side in tiles; villageSize: the side of the fenced yard inside the fence, in tiles; villageShift: how many tiles the village sits off the map's middle, away from the road (toward the side the raiders don't come from).",
       "mapSize": 25,
       "villageSize": 9,
       "villageShift": 2,
-      "plunderPerRaider": 0.1
+      "plunderPerRaider": 0.1,
+      "waves": { "count": 4, "every": 8, "rest": 2 }
     },
     "assault": {
       "_comment": "Assault: the hideout is length tiles deep from its entrance and width across (src/game/maps.ts generateHideoutMap). The entrance is the only way in or out, for both sides. The enemies hold 3 posts deeper in (sentries, the main group, and the archers and leader at the back), each holding its post (within ai.ts DEFEND_LEASH tiles) until it makes contact with the party (sees a party member itself, or is engaged), then fighting as usual and going back once it loses contact; badly hurt, it falls back to the next post and joins the group there. Completion is the share of them killed or captured; fullAt.assault (all of them) pays in full.",
@@ -67,19 +68,19 @@
     },
     "subjugation": {
       "_comment": "Subjugation: the map is mapSize x mapSize tiles, and the enemies patrol it in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together, unaware of the party until alerted. An enemy that gets off the map (driven off, not defeated) counts as escapedShare of a defeated one; one still on the map when the party leaves or falls, as none.",
-      "mapSize": 20, "escapedShare": 0.5,
+      "mapSize": 32, "escapedShare": 0.5,
       "groups": { "min": 2, "max": 3 }
     },
     "bounty": {
       "_comment": "Bounty Hunt (from the Hunter's Guild, never on the board): a wanted band of humans, who can surrender, or a single outlaw. All of them are wanted, and it's scored like a Subjugation: the share killed or captured, one that escaped counting as subjugation.escapedShare of one (fullAt.bounty pays in full). The map is mapSize x mapSize tiles and they patrol it in groups like a Subjugation's. The strongest of them is the ringleader, who only has a name (it's on the quest) and the highest price. The quest itself pays no gold: the reward is what the prisoners taken are worth at the city gate, by the ordinary rules (enemies.json loot.bounty and loot.wanted; only humans surrender, and only a won battle brings prisoners home), but their wanted levels are set: the ringleader's and everyone else's (wanted).",
-      "mapSize": 20,
+      "mapSize": 32,
       "groups": { "min": 1, "max": 2 },
       "wanted": { "leader": 5, "band": 4 }
     },
     "treasure": {
       "_comment": "Treasure Hunt (from the Hunter's Guild, never on the board): chests treasure chests lie around a mapSize x mapSize map, guarded by enemies roaming in groups like an Explore's; a party member opens one by walking onto it. Completion is chests opened / chests (fullAt.treasure completes it). The quest itself pays no gold: the treasure is the reward, worth a roll in payoff x the usual gold of a board quest like it with every chest opened. Opening enough to complete it brings home the hunt's relic, an essence worth relicShare of that (or enemies.json loot.essenceXp times it in XP): one of the names listed for the hunt's danger (relics: from that many skulls up, each name with its weight in kg). The chests share the rest evenly: every chest opened holds a valuable (one of valuables, each with its weight in kg) to sell at the Marketplace. Nothing comes home if the whole party falls.",
-      "mapSize": 25,
-      "groups": { "min": 2, "max": 3 },
+      "mapSize": 32,
+      "groups": { "min": 3, "max": 4 },
       "chests": 5,
       "payoff": [2, 2.8],
       "relicShare": 0.2,
@@ -103,12 +104,12 @@
     },
     "explore": {
       "_comment": "Explore: the map is mapSize x mapSize tiles (Assault: its hideout; a Quick Battle: stats.json map), and the enemies wander in groups (a number from groups.min to groups.max, fewer if there aren't enough enemies) spread over the far two-thirds of it, each group keeping loosely together. Completion is the share of the map's tiles the party has seen (passable ones it could reach from where it came in); fullAt.explore of them pays the full reward.",
-      "mapSize": 25,
-      "groups": { "min": 2, "max": 3 }
+      "mapSize": 32,
+      "groups": { "min": 3, "max": 4 }
     },
     "collect": {
       "_comment": "Collect Resources: the map is mapSize x mapSize tiles; onMap items of the quest's resource lie on it, and a party member picks one up by walking onto it. Completion is items picked up / onMap, so with fullAt.collect 0.8, 8 of 10 pays the full reward. Items past that (onMap x fullAt.collect, rounded) come home as materials to sell, unless the whole party falls. Each resource has its quest-card name, its item's name (singular), its look on the map (herb, mushroom, ore, logs, crystal, roots, crate or sack), and one item's weight (kg) and price in gold (value).",
-      "mapSize": 20,
+      "mapSize": 32,
       "onMap": 10,
       "resources": {
         "herbs": { "name": "Herbs", "item": "Herb Bundle", "look": "herb", "kg": 0.5, "value": 6 },
@@ -144,7 +145,7 @@
     "typicalScores": [[1, 0.8], [5, 0.7], [10, 0.6], [15, 0.5], [20, 0.4]],
     "typicalSkulls": [[1, 0.5], [5, 2.5], [10, 5.05], [15, 7.52], [20, 10.02], [25, 11.66], [30, 12.97]],
     "skillFactors": {"guardian": [[1, 1.27], [4, 1.29], [8, 1.35], [12, 1.75], [16, 2.04], [20, 2.07], [25, 2.13]], "caster": [[1, 0.78], [4, 0.89], [8, 0.95], [12, 0.93], [16, 0.96], [20, 0.98], [25, 0.98]], "archer": [[1, 0.91], [4, 0.99], [8, 1.03], [12, 1.21], [16, 1.21], [20, 1.2], [25, 1.19]], "cleric": [[1, 0.74], [4, 0.75], [8, 0.8], [12, 0.94], [16, 1.07], [20, 1.11], [25, 0.96]], "bruiser": [[1, 1.12], [4, 1.19], [8, 1.25], [12, 1.41], [16, 1.46], [20, 1.63], [25, 1.73]]},
-    "skillGroupCorrection": [[1, 1], [4, 0.97], [8, 1.15], [12, 1.02], [16, 1.03], [20, 1.07], [25, 1.08]]
+    "skillGroupCorrection": [[1, 0.96], [4, 0.97], [8, 1.15], [12, 1.02], [16, 1.03], [20, 1.07], [25, 1.08]]
   },
   "food": {
     "_comment": "Food for every member the party feeds (the main character, slaves, and contract members), set per member in Manage Party. Each day, a fed member costs that tier's pricePerPerson. Quality: none (No Food: they go without) -1, poor 0, common 1, fine 2, luxury 3, compared with what they expect (lodging.expectedQuality) like a night's lodging: every fed member gains moraleAbovePerStep Morale for each step better than they expect and loses moraleBelowPerStep for each step worse. default is the tier for members nobody has set.",
@@ -173,7 +174,7 @@
     "innTier": "standard",
     "innFood": "common",
     "encounters": {
-      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea). On a path it is one of the groups found at the quest site the path leads to (by its weight there), at any of its sizes. On a road it is one of the road groups (enemies.json roads: common enemies, few of them), about as dangerous as the country around less roadBelow skulls: the country is the average encounter of the roadNeighbours quest sites nearest by land, and the group is rolled within roadSpread skulls either side of that. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
+      "_comment": "Enemy groups met on the way (src/game/encounters.ts). Each hour travelled, a group turns up with roadChancePerHour on a road, pathChancePerHour on a path into the wild (none at sea). On a path it is one of the groups found at the quest site the path leads to (by its weight there), at any of its sizes. On a road it is one of the road groups (enemies.json roads: common enemies, few of them), about as dangerous as the country around less roadBelow skulls: the country is the average encounter of the roadNeighbours quest sites nearest by land, and the group is rolled within roadSpread skulls either side of that. It wants a fight when the party's expected score against it (strength.winCurve, the travellers as they are) is below engageBelow; one that doesn't slips away unseen evadeChance of the time. A group that wants a fight can be passed by only with a getaway roll, which succeeds getawayChance of the time; failing it, the group catches the party in an ambush: its fastest ambushShare (rounded up, at least one) starts right next to the party, the rest along their own edge, and they act first. The fight is on a map of mapSize x mapSize tiles. One that doesn't want a fight can simply be passed by. A fight brings loot, prisoners and xpShare of the XP pool a quest against the group would give, but no gold or renown, and takes the battle's hours.",
       "roadChancePerHour": 0.01,
       "pathChancePerHour": 0.025,
       "roadNeighbours": 3,
@@ -183,7 +184,8 @@
       "evadeChance": 0.5,
       "xpShare": 1,
       "getawayChance": 0.5,
-      "ambushShare": 0.5
+      "ambushShare": 0.5,
+      "mapSize": 16
     }
   },
   "lodging": {
@@ -305,7 +307,7 @@
     "injuryShare": 0.5,
     "maxPenalty": 0.1,
     "mapWidth": 16,
-    "mapHeight": 12,
+    "mapHeight": 16,
     "fighters": 5,
     "relationship": 2
   },

@@ -191,7 +191,8 @@ export interface GuildConfig {
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
     /** Defense: the share of the village each raider in it carries off per round, while the party isn't there. */
-    defense: { plunderPerRaider: number; mapSize: number; villageSize: number; villageShift: number };
+    /** waves: how many the raid comes in, and when the next comes (rounds after the last, or after the last raider on the map is gone). */
+    defense: { plunderPerRaider: number; mapSize: number; villageSize: number; villageShift: number; waves: { count: number; every: number; rest: number } };
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
     /** Subjugation: the map's size and how many patrols the enemies are split into. */
@@ -257,6 +258,8 @@ export interface GuildConfig {
       evadeChance: number;
       /** XP for a fight: this share of the XP pool a quest against the same group would give. */
       xpShare: number;
+      /** The fight's map: this many tiles a side. */
+      mapSize: number;
       /**
        * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed:
        * the group's fastest ambushShare deploys right next to it, the rest from their edge, and the foes act first.
@@ -772,6 +775,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             villageSize,
             // Off the middle, the fence and the 2 clear tiles round it still fit on the map.
             villageShift: num(d.villageShift ?? 0, 'questTypes.defense.villageShift', 0, Math.floor((mapSize - villageSize) / 2) - 4),
+            waves: (() => {
+              const w = obj(d.waves, 'questTypes.defense.waves');
+              const n = (k: string, hi: number) => Math.round(num(w[k], `questTypes.defense.waves.${k}`, 1, hi));
+              return { count: n('count', 6), every: n('every', 40), rest: n('rest', 40) };
+            })(),
           };
         })(),
         assault: (() => {
@@ -886,7 +894,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           return {
             roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'),
             roadNeighbours: Math.max(1, Math.round(p('roadNeighbours', 20))), roadBelow: p('roadBelow', 20), roadSpread: p('roadSpread', 20), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
-            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
+            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'), mapSize: Math.round(num(e.mapSize, 'travel.encounters.mapSize', 12, 60)),
           };
         })(),
       };

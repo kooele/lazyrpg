@@ -289,14 +289,19 @@ export function pickEncounter(skulls: number, days: [number, number], type: Ques
   }
 }
 
-/** A usual quest of a rank: a mix at the middle of its skulls (rival parties' promotion trials and pay), cached. */
+/** A usual quest of a rank: a mix as near the middle of its skulls as there is (rival parties' promotion trials and pay), cached. */
 const usualQuests = new Map<Rank, QuestLike & { group: string }>();
+const USUAL_PICKS = 21;
 export function usualQuest(rank: Rank): QuestLike & { group: string } {
   let q = usualQuests.get(rank);
   if (!q) {
     const [lo, hi] = GUILD.quests[rank].skulls;
-    const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, 'subjugation', () => 0.5);
-    q = { mix: e.mix, group: e.group, type: 'subjugation' };
+    // The nearest of a spread of picks: any one of them may be a quarter skull off, which is a lot for a promotion trial.
+    const off = (x: QuestLike) => Math.abs(questSkulls(x) - (lo + hi) / 2);
+    q = Array.from({ length: USUAL_PICKS }, (_, i) => {
+      const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, 'subjugation', () => (i + 0.5) / USUAL_PICKS);
+      return { mix: e.mix, group: e.group, type: 'subjugation' as const };
+    }).reduce((x, y) => (off(y) < off(x) ? y : x));
     usualQuests.set(rank, q);
   }
   return q;
