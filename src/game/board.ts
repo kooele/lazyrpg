@@ -4,13 +4,13 @@
 // A quest's enemies are an encounter group (enemies.json groups) found where the quest is (enemies.json locations,
 // with weights): its skulls are rolled in its rank's range, then a location whose trip fits the rank's days and that
 // has a group fitting those skulls, then a group there by weight, then one of the group's mixes that fits.
-import { QUALITIES, SMITHY } from '../data/content';
+import { QUALITIES } from '../data/content';
 import { ELITE_TYPES, ENCOUNTER, ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS, POSTING, lairOf, leaderOf } from '../data/enemies';
 import { GUILD } from '../data/guild';
 import { QUEST_SITES, tripDays } from '../data/region';
-import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type Quest, type QuestType, type Rank } from '../data/types';
+import { QUEST_TYPES, RANKS, SPECIAL_QUEST_TYPES, type GameState, type GearKind, type Quest, type QuestType, type Rank } from '../data/types';
 import { newId, type Rng } from './character';
-import { humanGearQuality } from './gear';
+import { humanGearQuality, resaleValue } from './gear';
 import { collectNeeded, itemsName, treasureNeeded } from './objective';
 import { randInt, randomName } from './people';
 import { questLevel, questSkulls, questStrength as strengthOfQuest, questUnits as unitsOf, type QuestLike } from './power';
@@ -101,8 +101,9 @@ function mostFrom(type: string): number {
   const e = ENEMIES[type];
   if (!e) return 0;
   const quality = QUALITIES[e.adventurer ? humanGearQuality(e.level, 0) : e.gearQuality ?? ''];
-  const piece = quality && !quality.enemyOnly ? Math.round(quality.value * SMITHY.resale) : 0;
-  return e.drops.reduce((n, d) => n + d.count * d.value, 0) + piece * Math.max(0, ...e.loadouts.map((l) => (l.armor ? 2 : 1)));
+  const worth = (kind: GearKind, type?: string) => (type && quality && !quality.enemyOnly ? resaleValue(kind, { type, quality: quality.id }) : 0);
+  return e.drops.reduce((n, d) => n + d.count * d.value, 0)
+    + Math.max(0, ...e.loadouts.map((l) => worth('weapon', l.weapon) + worth('offhand', l.offhand) + worth('armor', l.armor)));
 }
 
 /** The most loot a quest could bring home: everything its enemies could leave, and the items past those a Collect Resources quest needs. */
@@ -288,14 +289,19 @@ export function pickEncounter(skulls: number, days: [number, number], type: Ques
   }
 }
 
-/** A usual quest of a rank: a mix at the middle of its skulls (rival parties' promotion trials and pay), cached. */
+/** A usual quest of a rank: a mix as near the middle of its skulls as there is (rival parties' promotion trials and pay), cached. */
 const usualQuests = new Map<Rank, QuestLike & { group: string }>();
+const USUAL_PICKS = 21;
 export function usualQuest(rank: Rank): QuestLike & { group: string } {
   let q = usualQuests.get(rank);
   if (!q) {
     const [lo, hi] = GUILD.quests[rank].skulls;
-    const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, 'subjugation', () => 0.5);
-    q = { mix: e.mix, group: e.group, type: 'subjugation' };
+    // The nearest of a spread of picks: any one of them may be a quarter skull off, which is a lot for a promotion trial.
+    const off = (x: QuestLike) => Math.abs(questSkulls(x) - (lo + hi) / 2);
+    q = Array.from({ length: USUAL_PICKS }, (_, i) => {
+      const e = pickEncounter((lo + hi) / 2, GUILD.quests[rank].days, 'subjugation', () => (i + 0.5) / USUAL_PICKS);
+      return { mix: e.mix, group: e.group, type: 'subjugation' as const };
+    }).reduce((x, y) => (off(y) < off(x) ? y : x));
     usualQuests.set(rank, q);
   }
   return q;
@@ -381,7 +387,7 @@ export function makeQuest(rank: Rank, day: number, rng: Rng, promotion = false, 
       : type === 'assault'
       ? `Clear out the ${main.name.toLowerCase()} ${lair.toLowerCase()} at ${place}: ${who} hold it. The entrance is the only way in or out.${size}`
       : type === 'explore'
-      ? `Map ${place} for the guild: see ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
+      ? `Map ${place} for the guild, ${Math.round(GUILD.questTypes.fullAt.explore * 100)}% of the area. ${who} roam it in groups.${size}`
       : `${who} reported at ${place}.${size}`;
   return {
     id: newId('q'),

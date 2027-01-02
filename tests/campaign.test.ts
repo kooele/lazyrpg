@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GameState } from '../src/data/types';
-import { oddJobsGold } from '../src/data/guild';
+import { minorQuestsPay } from '../src/data/guild';
 import { DEFAULT_CAMPAIGN, enemyBoost, gainFor, incomeFor } from '../src/game/campaign';
 import { createCharacter, makeRng } from '../src/game/character';
 import { advanceDays, newCampaign } from '../src/game/city';
@@ -9,7 +9,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { useEssences } from '../src/game/inventory';
 
 const start = (campaign = DEFAULT_CAMPAIGN): GameState =>
-  newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1), campaign);
+  newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1), campaign);
 
 describe('campaign difficulty', () => {
   it('a new campaign keeps its difficulty, Normal by default', () => {
@@ -34,7 +34,7 @@ describe('campaign difficulty', () => {
     expect(enemyBoost(start())).toBe(0);
     const s = start({ ...DEFAULT_CAMPAIGN, tactics: 'hard' });
     expect(enemyBoost(s)).toBe(0.25);
-    const c = createCharacter('Foe', '#c0392b', 'sword_shield');
+    const c = createCharacter('Foe', '#c0392b', 'sword');
     const base = makeUnit(c, 'enemy', { x: 0, y: 0 }).stats;
     const boosted = makeUnit(c, 'enemy', { x: 0, y: 0 }, 0, enemyBoost(s)).stats;
     // (Within rounding: both are rounded once more for the character's condition.)
@@ -45,18 +45,18 @@ describe('campaign difficulty', () => {
   it('Minor Quests pay less on a harder Strategy Layer', () => {
     const gold = (strategy: 'normal' | 'veryHard') => {
       const s = start({ ...DEFAULT_CAMPAIGN, strategy });
-      s.schedule[s.mainId] = 'oddJobs';
+      s.schedule[s.mainId] = 'minorQuests';
       const before = s.gold;
       advanceDays(s, 1, makeRng(3));
       return s.gold - before;
     };
     // Food and lodging cost the same both times: the difference is 40% of a day of Minor Quests.
-    expect(gold('normal') - gold('veryHard')).toBe(oddJobsGold(1) - Math.round(oddJobsGold(1) * 0.6));
+    expect(gold('normal') - gold('veryHard')).toBe(minorQuestsPay(1) - Math.round(minorQuestsPay(1) * 0.6));
   });
 
   it('essences give less XP on a slower Game Speed', () => {
     const s = start({ ...DEFAULT_CAMPAIGN, speed: 'verySlow' });
-    s.inventory.push({ id: 'cr1', kind: 'crystal', name: 'Soul Gem', value: 50 } as GameState['inventory'][number]);
+    s.inventory.push({ id: 'cr1', kind: 'essence', name: 'Soul Gem', value: 50 } as GameState['inventory'][number]);
     const r = useEssences(s, s.mainId, ['cr1']);
     expect(typeof r === 'object' && r.xp).toBe(25);
   });

@@ -1,51 +1,47 @@
 import Phaser from 'phaser';
 import { gainFor } from '../game/campaign';
-import { ARMORS, SKILLS, WEAPONS, xpToNext } from '../data/content';
-import { STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type GearKind, type LootItem } from '../data/types';
+import { GEAR_DEFS, xpToNext } from '../data/content';
+import { GEAR_KINDS, STAT_INFO, isGearItem, type Character, type Gear, type GearItem, type GearKind, type LootItem } from '../data/types';
 import { penLine, statText } from '../game/battle';
-import { deriveStats } from '../game/character';
-import { armorName, armorOf, figureKit, gearName, gearStatLines, weaponName, weaponOf } from '../game/gear';
+import { deriveStats, displaced, skillShift, wear } from '../game/character';
+import { piecesText } from '../game/gifts';
+import { KIND_NAMES, armorName, armorOf, figureKit, gearKindLine, gearName, gearSkillLine, gearStatLines, offhandBlock, resaleValue, slotName, weaponName, weaponOf } from '../game/gear';
 import { equipItem, itemName, isAway, itemsFor, itemValue, itemXp, madeFor, sortItems, stacks, statChanges, useEssences } from '../game/inventory';
 import { markDirty, requireState, session } from '../game/session';
 import { cargoOver, cargoText, itemKg } from '../game/cargo';
 import { noteReveals } from '../game/city';
 import { orderEtas } from '../game/smithy';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind } from '../ui/hud';
-import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
+import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, clearScene, fitLine, figure, panel, setupCamera, swiped, text, usingTouch, toast, type ScrollItem } from '../ui/widgets';
 
 /** Name color by quality: Crude grey, Common plain, Fine green, Masterwork gold. */
 const qualityColor = (q: string) => ({ crude: COLORS.grey, fine: COLORS.good, masterwork: COLORS.gold })[q] ?? COLORS.text;
 
+/** How tall each of the member's three equipment slots is. */
+const SLOT_H = 118;
+
 /** The stash's tabs: everything, a gear kind, or loot (materials, trophies, essences and valuables). */
-type StashFilter = 'all' | 'weapon' | 'armor' | 'loot';
-const FILTERS: { id: StashFilter; name: string }[] = [
-  { id: 'all', name: 'All' },
-  { id: 'weapon', name: 'Weapons' },
-  { id: 'armor', name: 'Armor' },
-  { id: 'loot', name: 'Loot' },
+type StashFilter = 'all' | GearKind | 'loot';
+const FILTERS: { id: StashFilter; name: string; w: number }[] = [
+  { id: 'all', name: 'All', w: 36 },
+  { id: 'weapon', name: 'Weapons', w: 56 },
+  { id: 'offhand', name: 'Off Hands', w: 62 },
+  { id: 'armor', name: 'Armor', w: 46 },
+  { id: 'loot', name: 'Loot', w: 40 },
 ];
 
 /** Name colour and tag of each kind of loot. */
 const LOOT_LOOK: Record<LootItem['kind'], { color: () => string; tag: string; what: string }> = {
   material: { color: () => COLORS.grey, tag: 'Material', what: 'Material: sell it at the marketplace.' },
   trophy: { color: () => COLORS.gold, tag: 'Trophy', what: 'Trophy: turn it in at the city gate for its value.' },
-  crystal: { color: () => COLORS.purple, tag: 'Essence', what: 'Essence: use it on a member for XP, or sell it at the marketplace.' },
-  junk: { color: () => COLORS.text, tag: 'Valuable', what: 'Valuable: sell it at the marketplace.' },
+  essence: { color: () => COLORS.purple, tag: 'Essence', what: 'Essence: use it on a member for XP, or sell it at the marketplace.' },
+  valuable: { color: () => COLORS.text, tag: 'Valuable', what: 'Valuable: sell it at the marketplace.' },
 };
 
-/** What a piece is: "Bow · Range 6" for weapons, "Body Armor" for armor. */
-function kindLine(kind: GearKind, type: string): string {
-  const w = WEAPONS[type];
-  return kind === 'weapon' && w ? `${w.class} · Range ${w.range}` : 'Body Armor';
-}
-
-/** A piece's full description: kind, value, base stats (at its quality), modifiers and (weapons) skills. */
-function gearLines(kind: GearKind, g: Pick<Gear, 'type' | 'quality'>): string[] {
-  const def = kind === 'weapon' ? WEAPONS[g.type] : ARMORS[g.type];
-  if (!def) return [];
-  const lines = [`${kindLine(kind, g.type)} · Sells For: ${itemValue(g)} Gold`, ...gearStatLines(def, g.quality)];
-  if (kind === 'weapon') lines.push(`Skills: ${WEAPONS[g.type].skills.map((s) => SKILLS[s].name).join(', ')}`);
-  return lines;
+/** A piece's full description: what it is, what it sells for, base stats (at its quality), modifiers and skills. */
+function gearLines(kind: GearKind, g: Gear): string[] {
+  const def = GEAR_DEFS[kind][g.type];
+  return def ? [`${gearKindLine(kind, g.type)} · Sells For: ${resaleValue(kind, g)} Gold`, ...gearStatLines(def, g.quality), ...gearSkillLine(kind, g.type)] : [];
 }
 
 /**
@@ -128,7 +124,7 @@ export class EquipmentScene extends Phaser.Scene {
         row.add(figure(this, 22, 54, 50, m.appearance, figureKit(m), { base: false }));
         row.add(text(this, 46, 4, m.name, { fontSize: '14px' }));
         row.add(text(this, 196, 6, MEMBER_LABEL[memberKind(m)], { fontSize: '10px', color: memberColor(memberKind(m)) }).setOrigin(1, 0));
-        row.add(text(this, 46, 23, weaponName(m), { fontSize: '11px', color: qualityColor(m.weapon?.quality ?? 'crude') }));
+        row.add(fitLine(text(this, 46, 23, weaponName(m), { fontSize: '11px', color: qualityColor(m.weapon?.quality ?? 'crude') }), 150, weaponName(m, true)));
         row.add(text(this, 46, 38, armorName(m), { fontSize: '11px', color: qualityColor(m.armor?.quality ?? 'crude') }));
         return row;
       },
@@ -148,36 +144,38 @@ export class EquipmentScene extends Phaser.Scene {
     text(this, X + 110, 166, [
       `HP ${st.health}   MP ${st.mana}`,
       `P.Atk ${st.pAtk}   M.Atk ${st.mAtk}`,
-      `Def ${statText('defense', st.defense)}   Move ${st.movement}`,
+      `Armor ${statText('defense', st.defense)}   Move ${st.movement}`,
       ...(pen ? [pen] : []),
     ].join('\n'), { fontSize: '13px', lineSpacing: 3 });
-    this.slot(c, 'weapon', X + 12, 262);
-    this.slot(c, 'armor', X + 12, 262 + 170);
+    GEAR_KINDS.forEach((kind, i) => this.slot(c, kind, X + 12, 250 + i * (SLOT_H + 5)));
   }
 
   /** One equipment slot: what's in it and what it gives, with a way to the Smithy for another (in the city). */
   private slot(c: Character, kind: GearKind, x: number, y: number): void {
     const g = c[kind];
-    panel(this, x, y, 316, 160, COLORS.panelLight);
-    text(this, x + 10, y + 6, kind === 'weapon' ? 'Weapon' : 'Armor', { fontSize: '12px', color: COLORS.dim });
-    const def = kind === 'weapon' ? weaponOf(c) : armorOf(c);
+    panel(this, x, y, 316, SLOT_H, COLORS.panelLight);
+    text(this, x + 10, y + 4, KIND_NAMES[kind], { fontSize: '11px', color: COLORS.dim });
+    // A weapon that takes both hands takes up this slot too.
+    const full = kind === 'offhand' ? offhandBlock(c) : null;
+    const lines = { fontSize: '11px', lineSpacing: 1, wordWrap: { width: 296 } };
     if (g) {
-      text(this, x + 10, y + 24, kind === 'weapon' ? weaponName(c) : armorName(c), { fontSize: '16px', color: qualityColor(g.quality) });
-      text(this, x + 10, y + 48, gearLines(kind, g).join('\n'), { fontSize: '12px', lineSpacing: 2, wordWrap: { width: 296 } });
+      text(this, x + 10, y + 16, gearName(g, kind), { fontSize: '15px', color: qualityColor(g.quality) });
+      text(this, x + 10, y + 35, gearLines(kind, g).join('\n'), lines);
     } else {
-      text(this, x + 10, y + 24, def?.name ?? '', { fontSize: '16px', color: COLORS.dim });
-      text(this, x + 10, y + 48, [...(def ? gearStatLines(def).slice(1) : []), kind === 'weapon' ? 'Skills: Basic Attack' : ''].filter(Boolean).join('\n'), {
-        fontSize: '12px', color: COLORS.dim, lineSpacing: 2, wordWrap: { width: 296 },
-      });
+      const def = kind === 'weapon' ? weaponOf(c) : armorOf(c);
+      const about = kind === 'offhand' ? [full ? `${full} An off hand goes with a one-handed weapon.` : 'This hand is free for a shield, a second dagger or a hand bow.']
+        : [...(def ? gearStatLines(def).slice(1) : []), ...(kind === 'weapon' ? ['Skills: Basic Attack'] : [])];
+      text(this, x + 10, y + 16, full ? slotName(c, 'weapon') : slotName(c, kind), { fontSize: '15px', color: COLORS.dim });
+      text(this, x + 10, y + 35, about.join('\n'), { ...lines, color: COLORS.dim });
     }
     // What's being made for them.
     const state = requireState();
     const order = state.smithyOrders.find((o) => (o.owner ?? o.for) === c.id && o.kind === kind);
     if (order) {
       const eta = orderEtas(state)[order.id];
-      text(this, x + 10, y + 140, `On Order: ${gearName(order, kind)} (${eta ? `in ${eta} day${eta === 1 ? '' : 's'}` : 'ready'})`, { fontSize: '10px', color: COLORS.dim });
+      text(this, x + 10, y + SLOT_H - 19, `On Order: ${gearName(order, kind)} (${eta ? `in ${eta} day${eta === 1 ? '' : 's'}` : 'ready'})`, { fontSize: '10px', color: COLORS.dim });
     }
-    if (!isAway(state, c)) button(this, x + 216, y + 4, 92, 26, 'Smithy', () => this.scene.start('Smithy', { for: c.id, kind }), { fontSize: 12 });
+    if (!isAway(state, c) && !full) button(this, x + 216, y + 4, 92, 26, 'Smithy', () => this.scene.start('Smithy', { for: c.id, kind }), { fontSize: 12 });
   }
 
   // ---- right: the stash, or what the party carries on the road ------------------------------------
@@ -189,11 +187,13 @@ export class EquipmentScene extends Phaser.Scene {
     const all = itemsFor(state, c);
     const away = isAway(state, c);
     text(this, X + 12, 118, `${away ? 'Carried' : 'Stash'} (${all.length})`, { fontSize: '16px', color: COLORS.gold });
-    FILTERS.forEach((f, i) => {
-      button(this, X + 108 + i * 60, 116, 56, 24, f.name, () => {
+    let fx = X + 92;
+    FILTERS.forEach((f) => {
+      button(this, fx, 116, f.w, 24, f.name, () => {
         this.filter = f.id;
         this.render();
-      }, { selected: this.filter === f.id, fontSize: 11 });
+      }, { selected: this.filter === f.id, fontSize: 10 });
+      fx += f.w + 3;
     });
     const f = this.filter;
     const items = sortItems(all).filter((i) => f === 'all' || (f === 'loot' ? !isGearItem(i) : i.kind === f));
@@ -230,7 +230,7 @@ export class EquipmentScene extends Phaser.Scene {
     ].join('\n'))).on('pointerout', () => this.tip.hide());
     row.add(bg);
     row.add(text(this, 10, 5, `${itemName(item)}${count > 1 ? `  ×${count}` : ''}`, { fontSize: '14px', color: qualityColor(item.quality) }));
-    row.add(text(this, 10, 25, `${item.kind === 'weapon' ? 'Weapon' : 'Armor'} · ${itemValue(item)}g${count > 1 ? ' each' : ''}${this.weightNote(item, c, count)} · ${owner ? `Made for ${owner.name}` : 'Fits Nobody'}`, { fontSize: '11px', color: COLORS.dim }));
+    row.add(text(this, 10, 25, `${KIND_NAMES[item.kind]} · ${itemValue(item)}g${count > 1 ? ' each' : ''}${this.weightNote(item, c, count)} · ${owner ? `Made for ${owner.name}` : 'Fits Nobody'}`, { fontSize: '11px', color: COLORS.dim }));
     return row;
   }
 
@@ -276,10 +276,11 @@ export class EquipmentScene extends Phaser.Scene {
     bg.on('pointerover', () => this.tip.show(this.itemTip(item, c))).on('pointerout', () => this.tip.hide());
     row.add(bg);
     row.add(text(this, 10, 6, itemName(item), { fontSize: '14px', color: qualityColor(item.quality) }));
-    row.add(text(this, 10, 26, `${kindLine(item.kind, item.type)} · ${itemValue(item)}g · Made for ${c.name}`, { fontSize: '11px', color: COLORS.dim }));
+    row.add(text(this, 10, 26, `${gearKindLine(item.kind, item.type)} · ${itemValue(item)}g · Made for ${c.name}`, { fontSize: '11px', color: COLORS.dim }));
+    const full = item.kind === 'offhand' ? offhandBlock(c) : null;
     // The biggest changes, each green (up) or red (down).
     const changes = statChanges(c, item).filter((s) => !['pPenPct', 'mPenPct', 'pPen', 'mPen'].includes(s.key)).slice(0, 4);
-    if (!changes.length) row.add(text(this, 10, 40, 'No Stat Change', { fontSize: '10px', color: COLORS.dim }));
+    if (!changes.length) row.add(text(this, 10, 40, full ? 'No Free Hand' : 'No Stat Change', { fontSize: '10px', color: COLORS.dim }));
     let cx = 10;
     for (const s of changes) {
       const d = s.after - s.before;
@@ -288,26 +289,31 @@ export class EquipmentScene extends Phaser.Scene {
       cx += t.width + 8;
     }
     row.add(button(this, 250, 14, 70, 28, 'Equip', () => {
+      const before = { ...c };
       const err = equipItem(requireState(), c.id, item.id);
       if (err) return toast(this, err, COLORS.bad);
       markDirty();
       this.tip.hide();
       this.render();
-    }, { fontSize: 13, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
+      const skills = skillShift(before, c);
+      if (skills.length) toast(this, skills.join('\n'));
+    }, { fontSize: 13, enabled: !full, onHover: () => this.tip.show(this.itemTip(item, c)), onOut: () => this.tip.hide() }));
     return row;
   }
 
   /** Tooltip: the item in full, and what it would change for the selected member. */
   private itemTip(item: GearItem, c: Character): string {
     const changes = statChanges(c, item);
-    const current = item.kind === 'weapon' ? weaponName(c) : armorName(c);
+    const about = [itemName(item), ...gearLines(item.kind, item), `Weight: ${itemKg(item)} kg`, ''];
+    const full = item.kind === 'offhand' ? offhandBlock(c) : null;
+    if (full) return [...about, full].join('\n');
+    const then = { ...c };
+    wear(then, item.kind, item);
     return [
-      itemName(item),
-      ...gearLines(item.kind, item),
-      `Weight: ${itemKg(item)} kg`,
-      '',
-      `On ${c.name} (in place of ${current}):`,
+      ...about,
+      `On ${c.name} (in place of ${piecesText(displaced(c, item.kind, item.type)) || slotName(c, item.kind)}):`,
       ...(changes.length ? changes.map((s) => `• ${STAT_INFO[s.key].short} ${s.before} → ${s.after}`) : ['• No stat changes']),
+      ...skillShift(c, then).map((s) => `• ${s}`),
     ].join('\n');
   }
 }

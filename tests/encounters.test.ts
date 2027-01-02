@@ -24,7 +24,7 @@ afterEach(() => Object.assign(E, saved));
 
 /** A campaign on the road between `a` and `b` (a quest accepted, the party set out), `along` hours from `a`. */
 function onRoad(a = CITY_NODE, b = 'millbrookTurn', along = 1, seed = 1): GameState {
-  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
   acceptQuest(s, s.guild.board.find((q) => canTakeQuest(s, q))!.id);
   setOut(s);
   s.travel!.at = a;
@@ -64,7 +64,7 @@ describe('encounters on the regional map', () => {
     // Going there, coming back, and just back on the road at the turn-off.
     const there = onRoad('fallowCrossTurn', 'fallowCross', 0.5);
     const back = onRoad('fallowCross', 'fallowCrossTurn', 0.5);
-    const off = onRoad('fallowCrossTurn', 'bastion', 0);
+    const off = onRoad('fallowCrossTurn', 'crossroad', 0);
     expect([there, back, off].map((s) => pathSite(s.travel!))).toEqual(['fallowCross', 'fallowCross', 'fallowCross']);
     for (let i = 0; i < 30; i++) {
       delete there.travel!.encounter;
@@ -255,7 +255,7 @@ describe('encounters on the regional map', () => {
     const party = deploymentTiles(map, 'player', 2);
     const spots = ambushTiles(map, party, 2, makeRng(5));
     const units = () => [
-      ...party.map((p, i) => makeUnit(createCharacter(`H${i}`, '#3d7be0', 'sword_shield'), 'player', p)),
+      ...party.map((p, i) => makeUnit(createCharacter(`H${i}`, '#3d7be0', 'sword'), 'player', p)),
       ...spots.map((p) => makeUnit(makeEnemy('grey_wolf', 1, makeRng(6)), 'enemy', p)),
     ];
     const ambush = new Battle(map, units(), makeRng(7), undefined, { enemyFirst: true });

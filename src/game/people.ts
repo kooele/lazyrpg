@@ -1,12 +1,13 @@
 // Random people for Arch City: names, looks, and ready-to-fight adventurers.
-import { ADVENTURER_GEAR, PALETTE, PASSIVE_SKILLS, SKILLS, SKILL_TREES, WEAPON_TYPES, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel } from '../data/content';
-import { gear, rollGearQuality } from './gear';
+import type { ClassId } from '../data/classes';
+import { ADVENTURER_GEAR, PALETTE } from '../data/content';
+import { classGear, classOf, rollClass, spendPoints } from './classes';
+import { rollGearQuality } from './gear';
 import {
-  FACE_COUNT, FACIAL_HAIR, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
-  type BodyInvestment, type StatKey, type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone, type TraitId,
+  FACE_COUNT, FACIAL_HAIR, GEAR_KINDS, HAIR_COLORS, HAIR_STYLES, SEXES, SKIN_TONES,
+  type BodyModel, type Character, type FaceShape, type FacialHair, type HairColor, type HairStyle, type Look, type Sex, type SkinTone, type TraitId,
 } from '../data/types';
-import { bodyStats, freePoints, newId, rankOf, type Rng } from './character';
-import { learnBlock, learnSkill } from './skillTree';
+import { newId, takeOff, type Rng } from './character';
 import { rollTalents } from './talent';
 import { rollTraits } from './traits';
 
@@ -181,61 +182,32 @@ export function randomPartyName(rng: Rng, avoid: ReadonlySet<string> = new Set()
 }
 
 /**
- * A complete adventurer: random look, a Crude weapon and Crude Leather (each Common with adventurerGear.commonChancePerLevel
- * per level), and skill picks for their level.
- * `unarmed`: no weapon or armor (slaves).
+ * A complete adventurer: random look and talents, a class that suits them (src/game/classes.ts) with its weapon, armor
+ * and skill picks for their level, and gear of a quality rolled for it (adventurerGear).
+ * `unarmed`: no weapon or armor (slaves), and the points from what their weapon had taught them free. `classId`: that class instead of a rolled one.
  */
-export function randomAdventurer(level: number, rng: Rng, opts: { name?: string; avoidNames?: ReadonlySet<string>; unarmed?: boolean; unskilled?: boolean } = {}): Character {
+export function randomAdventurer(
+  level: number, rng: Rng, opts: { name?: string; avoidNames?: ReadonlySet<string>; unarmed?: boolean; unskilled?: boolean; classId?: ClassId } = {},
+): Character {
   const look = randomLook(rng);
-  const weaponType = pick(WEAPON_TYPES, rng);
-  // Picks lean on one tab (warrior or mage), like a real build.
-  const tab = pick([...new Set(SKILL_TREES.map((t) => t.tab))], rng);
-  // Only skills their level has unlocked.
-  const open = (id: string) => SKILLS[id].level <= level;
-  const preferred = SKILL_TREES.filter((t) => t.tab === tab).flatMap((t) => t.skills).filter(open);
-  const others = SKILL_TREES.filter((t) => t.tab !== tab).flatMap((t) => t.skills).filter(open);
-  const pool = [...shuffle(preferred, rng), ...shuffle(others, rng)];
-  // Points: mostly skills, now and then a Body investment in a stat that suits the build.
-  // A random passive for each slot their level has opened (a skill point each).
-  const slots = passiveSlotsForLevel(level);
-  const passiveIds = slots ? shuffle(PASSIVE_SKILLS, rng).slice(0, slots) : [];
-  const points = skillPointsForLevel(level) - passiveIds.length;
-  const skillIds: string[] = [];
-  const body: BodyInvestment = {};
-  // What the picks are checked against (skill-tree rules: level, prerequisites, choices, points).
-  const draft = { level, skillIds, passiveIds, body } as unknown as Character;
-  const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
-  // Each stat takes at most maxBodyRank points.
-  const cap = maxBodyRank(level);
-  const open_ = (ks: StatKey[]) => ks.filter((k) => (body[k] ?? 0) < cap);
-  // Unskilled (a prisoner): every skill point left to spend.
-  for (let i = 0; i < (opts.unskilled ? 0 : points); i++) {
-    const next = nextSkillPick(draft, pool);
-    const trainable = open_(favored).length ? open_(favored) : open_(bodyStats());
-    if (next && (i < 2 || rng() < 0.6 || !trainable.length)) learnSkill(draft, pickOrRankUp(draft, next, rng));
-    else if (trainable.length) {
-      const k = pick(trainable, rng);
-      body[k] = (body[k] ?? 0) + 1;
-    }
-  }
-  // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
-  const quality = () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng());
-  return {
+  const talents = rollTalents(rng);
+  const classId = opts.classId ?? rollClass(rng, talents);
+  const c: Character = {
     id: newId(),
     name: opts.name ?? randomName(look.sex, rng, opts.avoidNames),
     level,
     xp: 0,
-    weapon: opts.unarmed ? null : gear(weaponType, quality()),
-    armor: opts.unarmed ? null : gear('leather', quality()),
-    skillIds: draft.skillIds,
-    ...(draft.skillRanks ? { skillRanks: draft.skillRanks } : {}),
-    ...(passiveIds.length && !opts.unskilled ? { passiveIds } : {}),
+    // Each piece rolled once: Masterwork, Fine or Common with chances growing per level, else Crude (adventurerGear).
+    ...classGear(classId, rng, () => rollGearQuality(ADVENTURER_GEAR.chancePerLevel, level, rng())),
+    skillIds: [],
     appearance: { color: pick(PALETTE, rng), look },
-    talents: rollTalents(rng),
-    ...(Object.keys(body).length ? { body } : {}),
-    // Traits: rolled last (so the rest of the roll stays as it was), and hidden from the party until they take effect.
-    ...withHiddenTraits(rollTraits(level, rng)),
+    talents,
   };
+  // Unskilled (a prisoner): every skill point left to spend.
+  if (!opts.unskilled) spendPoints(c, classId, rng, 2);
+  if (opts.unarmed) for (const kind of GEAR_KINDS) takeOff(c, kind);
+  // Traits are hidden from the party until they take effect.
+  return { ...c, ...withHiddenTraits(rollTraits(level, rng)) };
 }
 
 /** A new acquaintance's traits: all of them hidden (see game/traits.ts). */
@@ -248,25 +220,10 @@ const withHiddenTraits = (traits: TraitId[]) => (traits.length ? { traits, hidde
 export function forgetSkills(c: Character): void {
   c.skillIds = [];
   delete c.skillRanks;
+  delete c.weaponSkills;
   delete c.passiveIds;
   delete c.body;
   delete c.skillBar;
-}
-
-/**
- * An NPC's next skill-tree pick: the first skill in `pool` (their preference order) they can learn now, else '' when
- * only a rank of a skill they have is left, or null when there's nothing to learn.
- */
-function nextSkillPick(c: Character, pool: string[]): string | '' | null {
-  const fresh = pool.find((id) => !rankOf(c, id) && !learnBlock(c, id));
-  if (fresh) return fresh;
-  return c.skillIds.some((id) => !learnBlock(c, id)) ? '' : null;
-}
-
-/** A new skill (`next`), or now and then (and when there's no new one) the next rank of a skill they have. */
-function pickOrRankUp(c: Character, next: string, rng: Rng): string {
-  const ups = c.skillIds.filter((id) => !learnBlock(c, id));
-  return ups.length && (!next || rng() < 0.35) ? pick(ups, rng) : next;
 }
 
 export function shuffle<T>(list: readonly T[], rng: Rng): T[] {
@@ -287,36 +244,5 @@ export const rollGreed = (rng: Rng) => Math.round((GREED_RANGE[0] + rng() * (GRE
 /** A word for an adventurer's greed (their personality): Modest, Fair-Minded, Ambitious or Greedy. */
 export const greedWord = (g: number) => (g < 0.9 ? 'Modest' : g < 1.05 ? 'Fair-Minded' : g < 1.15 ? 'Ambitious' : 'Greedy');
 
-/**
- * Spend an NPC adventurer's free skill points after a level-up, the way randomAdventurer builds them: a passive for
- * each newly opened slot, then mostly new tree skills (from the tab they lean on), now and then a Body point.
- */
-export function autoSpendPoints(c: Character, rng: Rng): void {
-  const slots = passiveSlotsForLevel(c.level);
-  while ((c.passiveIds?.length ?? 0) < slots && freePoints(c) > 0) {
-    const next = shuffle(PASSIVE_SKILLS.filter((p) => !c.passiveIds?.includes(p)), rng)[0];
-    if (!next) break;
-    c.passiveIds = [...(c.passiveIds ?? []), next];
-  }
-  const known = new Set(c.skillIds);
-  const tabs = SKILL_TREES.filter((t) => t.skills.some((id) => known.has(id))).map((t) => t.tab);
-  const tab = tabs.length ? tabs[0] : pick([...new Set(SKILL_TREES.map((t) => t.tab))], rng);
-  const open = (id: string) => SKILLS[id].level <= c.level && !known.has(id);
-  const preferred = shuffle(SKILL_TREES.filter((t) => t.tab === tab).flatMap((t) => t.skills).filter(open), rng);
-  const others = shuffle(SKILL_TREES.filter((t) => t.tab !== tab).flatMap((t) => t.skills).filter(open), rng);
-  const pool = [...preferred, ...others];
-  const favored = bodyStats().filter((k) => (tab === 'mage' ? ['mAtk', 'mana', 'health'] : ['pAtk', 'health', 'defense']).includes(k));
-  const cap = maxBodyRank(c.level);
-  for (let guard = 0; freePoints(c) > 0 && guard < 100; guard++) {
-    const body = c.body ?? {};
-    const trainable = favored.filter((k) => (body[k] ?? 0) < cap);
-    const anyTrainable = trainable.length ? trainable : bodyStats().filter((k) => (body[k] ?? 0) < cap);
-    const next = nextSkillPick(c, pool);
-    if (next && (rng() < 0.6 || !anyTrainable.length)) learnSkill(c, pickOrRankUp(c, next, rng));
-    else if (anyTrainable.length) {
-      const k = pick(anyTrainable, rng);
-      c.body = { ...body, [k]: (body[k] ?? 0) + 1 };
-    } else break;
-  }
-}
-
+/** Spend an NPC adventurer's free skill points after a level-up, the way their class does (see spendPoints). */
+export const autoSpendPoints = (c: Character, rng: Rng): void => spendPoints(c, classOf(c) ?? rollClass(rng, c.talents ?? {}), rng);

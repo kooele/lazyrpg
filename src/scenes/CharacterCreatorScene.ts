@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { penLine, statEffectPct } from '../game/battle';
 import {
-  ARMORS, ARMOR_TYPES, BASIC_SKILLS, NAME_MAX_LENGTH, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, TREE_SKILLS, WEAPONS, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
+  BASIC_SKILLS, NAME_MAX_LENGTH, OFFHAND_TYPES, PALETTE, PASSIVE_LEVELS, PASSIVE_SKILLS, isSupport, prerequisites, SKILLS, SKILL_TABS, SKILL_TREES, WEAPONS, WEAPON_TREES, WEAPON_TYPES, xpToNext, maxBodyRank, modeWithTag, resolveWeaponSkill, skillStatText,
 } from '../data/content';
 import { STAT_CONFIG, visibleStatKeys } from '../data/stats';
 import {
@@ -9,9 +9,9 @@ import {
   TRAIT_IDS, type CampaignSettings, type TraitId,
 } from '../data/types';
 import { HAIR_COLORS as HAIR_HEX, SKIN_TONES as SKIN_HEX } from '../art/unitArt';
-import { bodyBonus, bodyGain, bodyStats, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds } from '../game/character';
+import { bodyBonus, bodyGain, bodyStats, choiceWith, cloneCharacter, createCharacter, deriveStats, freePoints, learnedUpgrade, levelStats, passiveSlots, pointsUsed, rankOf, rankedSkill, skillPoints, unmetNeeds, wear } from '../game/character';
 import { learnBlock, learnSkill, needText, unlearnBlock, unlearnSkill } from '../game/skillTree';
-import { diamond, drawSkillBoard } from '../ui/skillBoard';
+import { diamond, drawSkillBoard, type BoardBox, type BoardTree } from '../ui/skillBoard';
 import { newCampaign } from '../game/city';
 import { DEFAULT_CAMPAIGN } from '../game/campaign';
 import { PARTY_NAME_MAX_LENGTH } from '../game/save';
@@ -26,7 +26,7 @@ import { COLORS, HIDDEN_TRAIT_TIP, ScrollList, Tooltip, addGlow, button, figure,
 import { GUILD } from '../data/guild';
 import { skillShape, type ReachContext } from '../game/reach';
 import { growthRate, overallTalent, overallTalentLabel, rollTalents, talentGrowth, talentOf, talentStats } from '../game/talent';
-import { figureKit, gear, gearBase, gearModifier, gearTooltip, weaponName, weaponOf } from '../game/gear';
+import { GEAR_GROUPS, figureKit, gear, gearBase, gearModifier, gearTooltip, offhandBlock, offhandOf, shortName, weaponOf } from '../game/gear';
 
 interface CreatorData {
   /**
@@ -68,9 +68,6 @@ export class CharacterCreatorScene extends Phaser.Scene {
   private fixedPage: Page | null = null;
   /** The page to open on. */
   private startPage: Page = 'customize';
-  /** The skill shown in the Skills page's details panel (the last one hovered). */
-  private focus: string | null = null;
-  private detail: Phaser.GameObjects.Container | null = null;
   private skillList: ScrollList | null = null;
   /** The scrolling button list on a skill tree or the Passives tab (each keeps its scroll position across re-renders). */
   private tabList: ScrollList | null = null;
@@ -95,9 +92,11 @@ export class CharacterCreatorScene extends Phaser.Scene {
       this.draft = cloneCharacter(existing);
     } else {
       const look = randomLook(Math.random);
-      const weapons = WEAPON_TYPES;
+      // Quick Battle recruits each come with another weapon, and another off hand if it leaves a hand free.
       const n = this.mode === 'demo' ? requireDemo().party.length : 0;
-      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapons[n % weapons.length], look, rollTalents(Math.random));
+      const weapon = WEAPON_TYPES[n % WEAPON_TYPES.length];
+      const offhand = WEAPONS[weapon].hands === 1 ? OFFHAND_TYPES[n % OFFHAND_TYPES.length] : '';
+      this.draft = createCharacter(randomName(look.sex, Math.random), PALETTE[Math.floor(Math.random() * PALETTE.length)], weapon, look, rollTalents(Math.random), weapon === 'staff' ? 'cloth' : 'leather', offhand);
       // Quick Battle recruits come at the camp's chosen level (with its skill points).
       if (this.mode === 'demo') fitToLevel(this.draft, requireDemo().level);
       // A custom recruit starts with every talent at the lowest grade the guild will look for (D), and no traits (good
@@ -179,7 +178,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
       const per = talentGrowth(d, k);
       lines.push(`Talent ${g}: ${Math.round(growthRate(g) * 100)}% growth = +${Number(per.toFixed(1))} per level`);
     } else {
-      lines.push("Doesn't grow with level.");
+      const per = STAT_CONFIG.growthPerLevel[k];
+      lines.push(per ? `+${per} per level, the same for everyone` : "Doesn't grow with level.");
     }
     return lines.join('\n');
   }
@@ -246,7 +246,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.skillList = null;
     this.tabList = null;
     this.page = this.startPage;
-    this.focus = null;
+    // The Skills page opens on what their weapon teaches, or on the spells for a Staff.
+    this.tab = WEAPON_TREES[this.draft.weapon?.type ?? ''] ? 'weapon' : 'mage';
 
     // Name field is a real HTML input so typing works everywhere (incl. mobile keyboards).
     const nb = CharacterCreatorScene.NAME_BOX;
@@ -287,7 +288,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
 
   /** Tile diagram for a skill (user in gold, covered tiles in red/green). */
   private diagram(s: SkillDef, maxSize = 96) {
-    return reachDiagram(this, skillShape(s, this.reachContext()), isSupport(s), maxSize);
+    return reachDiagram(this, skillShape(resolveWeaponSkill(s, weaponOf(this.draft)), this.reachContext()), isSupport(s), maxSize);
   }
 
   /** Make an object show a tooltip while hovered. */
@@ -350,10 +351,9 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.debugEdit) this.levelEdit(L, 342, 96);
     else L.add(text(this, 342, 96, `Level ${d.level}${this.mode === 'edit' ? ` · ${d.xp}/${xpToNext(d.level)} XP` : ''}`, { color: COLORS.dim, fontSize: '12px' }));
     this.traitLine(L, 342, 116);
-    // A new character picks a Crude starting weapon and armor; after that, gear is changed in Manage Party > Equipment.
+    // A new character picks Crude starting gear; after that, gear is changed in Manage Party > Equipment.
     if (this.mode !== 'edit') {
-      this.weaponPicker(L, 330, 324);
-      this.armorPicker(L, 330, 496);
+      this.gearPicker(L, 330, 322);
     }
 
     // Right: stats and talent.
@@ -394,31 +394,26 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (!ids.length && !unknown) L.add(text(this, x, y, 'No Traits', { fontSize: '12px', color: COLORS.dim }));
   }
 
-  /** Starting weapon buttons (new characters only): a Crude weapon of the chosen type. */
-  private weaponPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
+  /** Starting gear (new characters only): a Crude weapon, off hand (or nothing) and armor of the chosen types. */
+  private gearPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
     const d = this.draft;
-    L.add(text(this, x, y, 'Starting Weapon (Crude)', { color: COLORS.dim, fontSize: '13px' }));
-    WEAPON_TYPES.forEach((id, i) => {
-      const w = WEAPONS[id];
-      L.add(button(this, x + (i % 2) * 147, y + 20 + Math.floor(i / 2) * 30, 143, 27, w.name, () => {
-        d.weapon = gear(w.id, d.weapon?.quality);
+    L.add(text(this, x + 290, y, 'Crude Starting Gear', { color: COLORS.dim, fontSize: '11px' }).setOrigin(1, 0));
+    for (const { name, kind, types } of GEAR_GROUPS) {
+      L.add(text(this, x, y, name, { color: COLORS.dim, fontSize: '13px' }));
+      // An off hand is a choice: nothing at all comes first.
+      const all = kind === 'offhand' ? ['', ...types] : types;
+      const block = kind === 'offhand' ? offhandBlock(d) : null;
+      const w = (290 - 4 * (all.length - 1)) / all.length;
+      all.forEach((type, i) => L.add(button(this, x + i * (w + 4), y + 18, w, 27, type ? shortName(kind, type) : 'Nothing', () => {
+        if (type) wear(d, kind, gear(type));
+        else d[kind] = null;
         this.render();
-      }, { selected: d.weapon?.type === w.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('weapon', w.id, 'crude')) }));
-    });
-  }
-
-  /** Starting armor buttons (new characters only): Crude armor of the chosen type. */
-  private armorPicker(L: Phaser.GameObjects.Container, x: number, y: number): void {
-    const d = this.draft;
-    L.add(text(this, x, y, 'Starting Armor (Crude)', { color: COLORS.dim, fontSize: '13px' }));
-    const w = Math.floor((290 - 4 * (ARMOR_TYPES.length - 1)) / ARMOR_TYPES.length);
-    ARMOR_TYPES.forEach((id, i) => {
-      const a = ARMORS[id];
-      L.add(button(this, x + i * (w + 4), y + 20, w, 27, a.name, () => {
-        d.armor = gear(a.id, d.armor?.quality);
-        this.render();
-      }, { selected: d.armor?.type === a.id, fontSize: 12, ...this.hoverTip(() => gearTooltip('armor', a.id, 'crude')) }));
-    });
+      }, {
+        selected: !block && (d[kind]?.type ?? '') === type, enabled: !block, fontSize: all.length > 3 ? 11 : 12,
+        ...this.hoverTip(() => block ?? (type ? gearTooltip(kind, type, 'crude') : 'Nothing in the other hand.')),
+      })));
+      y += 54;
+    }
   }
 
   /** The stat table with talent grades (and, when they can be changed, ‹ › arrows and Reroll Talent). */
@@ -601,28 +596,31 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (this.tab === 'weapon') this.weaponTab(L);
     else if (this.tab === 'passives') this.passiveTab(L);
     else if (this.tab === 'body') this.bodyTab(L);
-    else {
-      const touch = usingTouch();
-      // Hint, or on touch the buttons for the picked skill.
-      if (touch) {
-        const id = this.picked;
-        L.add(button(this, 490, 62, 80, 28, 'Unlearn', () => id && this.unlearnTree(id), { fontSize: 13, enabled: !!id && !unlearnBlock(d, id) }));
-        L.add(button(this, 576, 62, 80, 28, 'Learn', () => id && this.learnTree(id), { fontSize: 13, enabled: !!id && !learnBlock(d, id) }));
-      } else {
-        L.add(text(this, 490, 70, 'click to learn · right-click to unlearn', { fontSize: '11px', color: COLORS.dim }));
-      }
-      drawSkillBoard(this, L, d, this.tab, B, {
-        hover: (id) => this.nodeTip(id),
-        out: () => this.hideTip(),
-        learn: (id) => this.learnTree(id),
-        unlearn: (id) => this.unlearnTree(id),
-        pick: (id) => {
-          this.picked = id;
-          this.render();
-          this.nodeTip(id);
-        },
-      }, { canSpend: free > 0, touch, picked: this.picked });
+    else this.board(L, SKILL_TREES.filter((t) => t.tab === this.tab), B);
+  }
+
+  /** A skill board (the class tabs' trees, or the weapon's), with its hint or, on touch, the buttons for the picked skill. */
+  private board(L: Phaser.GameObjects.Container, trees: BoardTree[], box: BoardBox): void {
+    const d = this.draft;
+    const touch = usingTouch();
+    if (touch) {
+      const id = this.picked;
+      L.add(button(this, 490, 62, 80, 28, 'Unlearn', () => id && this.unlearnTree(id), { fontSize: 13, enabled: !!id && !unlearnBlock(d, id) }));
+      L.add(button(this, 576, 62, 80, 28, 'Learn', () => id && this.learnTree(id), { fontSize: 13, enabled: !!id && !learnBlock(d, id) }));
+    } else {
+      L.add(text(this, 490, 70, 'click to learn · right-click to unlearn', { fontSize: '11px', color: COLORS.dim }));
     }
+    drawSkillBoard(this, L, d, trees, box, {
+      hover: (id) => this.nodeTip(id),
+      out: () => this.hideTip(),
+      learn: (id) => this.learnTree(id),
+      unlearn: (id) => this.unlearnTree(id),
+      pick: (id) => {
+        this.picked = id;
+        this.render();
+        this.nodeTip(id);
+      },
+    }, { canSpend: freePoints(d) > 0, touch, picked: this.picked });
   }
 
   /** Learn a tree skill (or its next rank) on the board; the reason it can't, if it can't. */
@@ -651,12 +649,13 @@ export class CharacterCreatorScene extends Phaser.Scene {
     // What it does at the rank owned (or rank 1), an upgrade with what it takes from the rank of its original.
     const shown = rankedSkill({ skillIds: rank ? d.skillIds : [...d.skillIds, id], skillRanks: d.skillRanks }, id);
     const lines = [`${s.name}    ${s.maxRank > 1 ? `Rank ${rank} of ${s.maxRank}` : rank ? 'Learned' : 'Not Learned'}`];
-    const rivals = s.choice ? TREE_SKILLS.filter((o) => o !== id && SKILLS[o].choice === s.choice).map((o) => SKILLS[o].name) : [];
+    const rivals = choiceWith(d, id).map((o) => SKILLS[o].name);
     if (s.upgradeOf) lines.push(`Upgrade: Replaces ${SKILLS[s.upgradeOf].name}${rivals.length ? ` · Or ${rivals.join(' · Or ')}` : ''}`);
     else if (rivals.length) lines.push(`Pick One: Or ${rivals.join(' · Or ')}`);
     const up = learnedUpgrade(d, id);
     if (up) lines.push(`Replaced by ${SKILLS[up].name} (its points stay spent)`);
-    lines.push('', s.description, '', skillStatText(shown));
+    // (A mastery's effect is its description.)
+    lines.push('', ...(s.target === 'passive' ? [] : [s.description, '']), skillStatText(shown));
     if (rank && rank < s.maxRank) {
       const next = rankedSkill({ skillIds: d.skillIds, skillRanks: { ...(d.skillRanks ?? {}), [id]: rank + 1 } }, id);
       lines.push('', `Rank ${rank + 1}:`, skillStatText(next));
@@ -670,72 +669,55 @@ export class CharacterCreatorScene extends Phaser.Scene {
     this.tooltip.show(lines.join('\n'), this.diagram(shown, 80));
   }
 
-  /** The Weapon tab: what the weapon gives, and the basic abilities everyone has, with the hovered one in full. */
+  /** The Weapon tab: what the weapon teaches (its tree), and beside it what comes for free: its own and the off hand's skills, and the basic abilities. */
   private weaponTab(L: Phaser.GameObjects.Container): void {
     const d = this.draft;
     const B = CharacterCreatorScene.BOARD;
-    L.add(panel(this, B.x, B.y, 444, B.h));
-    L.add(text(this, B.x + 12, B.y + 8, 'Weapon Skills', { fontSize: '15px', color: COLORS.gold }));
-    L.add(text(this, B.x + 432, B.y + 10, weaponName(d), { fontSize: '12px', color: COLORS.dim }).setOrigin(1, 0));
-    const items: ScrollItem[] = [];
-    const skillItem = (sid: string) => items.push(this.skillRow(sid));
-    weaponOf(d)!.skills.forEach(skillItem);
-    items.push({ height: 22, obj: this.add.container(0, 0, [text(this, 0, 4, 'Basic Abilities (everyone)', { fontSize: '13px', color: COLORS.gold })]) });
-    BASIC_SKILLS.forEach(skillItem);
-    this.skillList = new ScrollList(this, B.x + 8, B.y + 32, 430, B.h - 40, 8, 'weapon');
+    const left = { ...B, w: 444 };
+    const weapon = weaponOf(d)!;
+    const tree = WEAPON_TREES[weapon.id];
+    if (tree) this.board(L, [{ name: weapon.name, skills: tree.skills }], left);
+    else {
+      L.add(panel(this, left.x, left.y, left.w, left.h));
+      L.add(text(this, left.x + left.w / 2, left.y + left.h / 2, weapon.builtIn ? 'There is nothing to learn without a weapon.' : `The ${weapon.name} teaches no skills of its own.\nSpells are in the Mage tab.`, {
+        color: COLORS.dim, align: 'center', fontSize: '14px',
+      }).setOrigin(0.5));
+    }
+    // What comes for free, each with its details on hover.
+    const x = B.x + 456, w = B.w - 456;
+    L.add(panel(this, x, B.y, w, B.h));
+    const head = (title: string, note = ''): ScrollItem => {
+      const c = this.add.container(0, 0, [text(this, 0, 2, title, { fontSize: '14px', color: COLORS.gold })]);
+      if (note) c.add(text(this, w - 30, 4, note, { fontSize: '11px', color: COLORS.dim }).setOrigin(1, 0));
+      return { height: 22, obj: c };
+    };
+    const items: ScrollItem[] = [head(weapon.name, 'With the Weapon'), ...weapon.skills.map((id) => this.skillRow(id, w - 30))];
+    const off = offhandOf(d);
+    if (off) items.push(head(off.name, 'With the Off Hand'), ...off.skills.map((id) => this.skillRow(id, w - 30)));
+    items.push(head('Basic Abilities', 'For Everyone'), ...BASIC_SKILLS.map((id) => this.skillRow(id, w - 30)));
+    this.skillList = new ScrollList(this, x + 10, B.y + 8, w - 16, B.h - 16, 8, 'weapon');
     this.skillList.setItems(items, 'keep');
-    this.detail = this.add.container(0, 0);
-    L.add(this.detail);
-    this.showDetail(this.focus ? SKILLS[this.focus] : null);
   }
 
-  /** A weapon skill or basic ability in the Weapon tab's list: name, numbers and a small range diagram. Hover for the details panel. */
-  private skillRow(sid: string): { obj: Phaser.GameObjects.Container; height: number } {
+  /** A skill that comes for free in the Weapon tab's list: icon, name, numbers and a small range diagram; hover for its description. */
+  private skillRow(sid: string, w: number): { obj: Phaser.GameObjects.Container; height: number } {
     const s = SKILLS[sid];
     const c = this.add.container(0, 0);
     // The icon, as this weapon draws it, before the name.
     const icon = skillIconImage(this, 11, 10, 22, sid, weaponOf(this.draft)?.id);
     if (icon) c.add(icon);
-    const name = text(this, icon ? 28 : 0, 0, s.name, { fontSize: '15px' }).setInteractive();
-    name.on('pointerover', () => this.showDetail(s));
-    c.add(name);
-    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 330 }, lineSpacing: 1 });
+    c.add(text(this, icon ? 28 : 0, 0, s.name, { fontSize: '15px' }));
+    const stats = text(this, 0, 24, skillStatText(s), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: w - 70 }, lineSpacing: 1 });
     c.add(stats);
     const mini = this.diagram(s, 56);
-    mini.container.setPosition(418 - mini.size, 2);
+    mini.container.setPosition(w - mini.size, 2);
     c.add(mini.container);
-    return { obj: c, height: Math.max(31 + stats.height, mini.size + 6) };
-  }
-
-  /** The Weapon tab's details panel: a skill's name, numbers, description and a big range diagram. */
-  private showDetail(s: SkillDef | null): void {
-    if (!this.detail?.active) return;
-    this.detail.removeAll(true);
-    this.focus = s?.id ?? null;
-    const D = this.detail;
-    const B = CharacterCreatorScene.BOARD;
-    const x = B.x + 456, w = B.w - 456, tx = x + 14, tw = w - 28;
-    D.add(panel(this, x, B.y, w, B.h));
-    if (!s) {
-      D.add(text(this, x + w / 2, B.y + B.h / 2, usingTouch() ? 'Tap a skill to see\nits details here.' : 'Hover a skill to see\nits details here.', { color: COLORS.dim, align: 'center', fontSize: '14px' }).setOrigin(0.5));
-      return;
-    }
-    // The icon (as the draft's weapon draws it) before the name.
-    const icon = skillIconImage(this, tx + 16, B.y + 23, 30, s.id, weaponOf(this.draft)?.id, COLORS.gold);
-    if (icon) D.add(icon);
-    const title = text(this, icon ? tx + 40 : tx, B.y + 10, s.name, { fontSize: '20px', color: COLORS.gold, wordWrap: { width: icon ? tw - 40 : tw } });
-    D.add(title);
-    const desc = text(this, tx, Math.max(B.y + 42, B.y + 16 + title.height), s.description, { fontSize: '13px', color: COLORS.dim, wordWrap: { width: tw } });
-    D.add(desc);
-    const stats = text(this, tx, desc.y + 8 + desc.height, skillStatText(s), { fontSize: '13px', wordWrap: { width: tw }, lineSpacing: 3 });
-    D.add(stats);
-    const top = desc.y + 20 + desc.height + stats.height;
-    const room = B.y + B.h - 10 - top;
-    if (room > 60) {
-      const dia = this.diagram(s, Math.min(200, room));
-      dia.container.setPosition(x + w / 2 - dia.size / 2, top + (room - dia.size) / 2);
-      D.add(dia.container);
-    }
+    const height = Math.max(31 + stats.height, mini.size + 6);
+    const hit = this.add.zone(w / 2, height / 2, w, height).setInteractive();
+    hit.on('pointerover', () => this.tooltip.show([s.name, s.description, '', skillStatText(s)].join('\n'), this.diagram(s, 80)));
+    hit.on('pointerout', () => this.hideTip());
+    c.add(hit);
+    return { obj: c, height };
   }
 
   /** The Passives tab: a slot opens at each of PASSIVE_LEVELS (a skill point each); click a passive to slot or unslot it. */
@@ -749,7 +731,8 @@ export class CharacterCreatorScene extends Phaser.Scene {
     L.add(head);
     L.add(text(this, head.x + head.width + 12, B.y + 13, `one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')} · each costs a skill point · click a passive to slot it`, { fontSize: '11px', color: COLORS.dim }));
     // The slots.
-    const slotW = (B.w - 28 - 2 * 12) / 3;
+    const n = PASSIVE_LEVELS.length;
+    const slotW = (B.w - 28 - (n - 1) * 12) / n;
     PASSIVE_LEVELS.forEach((lv, i) => {
       const x = B.x + 14 + i * (slotW + 12), y = B.y + 36;
       const id = picked[i];
@@ -791,8 +774,10 @@ export class CharacterCreatorScene extends Phaser.Scene {
       L.add(text(this, x + 40, y + 19, s.name, { fontSize: '13px', fontStyle: 'bold', color: usable ? COLORS.text : COLORS.faint }).setOrigin(0, 0.5));
       const desc = text(this, x + 8, y + 35, s.description, { fontSize: '10px', color: COLORS.dim, wordWrap: { width: cardW - 14 }, lineSpacing: 0 });
       // A long description is cut at the card's edge with "…" (the tooltip has all of it).
-      const lines = desc.getWrappedText(s.description);
-      if (lines.length > 5) desc.setText([...lines.slice(0, 4), `${lines[4].replace(/\s*\S*$/, '')}…`].join('\n'));
+      for (let words = s.description.split(' '); desc.getWrappedText().length > 5 && words.length > 1;) {
+        words = words.slice(0, -1);
+        desc.setText(`${words.join(' ').replace(/[,.:(]+$/, '')}…`);
+      }
       L.add(desc);
       r.setInteractive({ useHandCursor: true });
       r.on('pointerover', () => this.tooltip.show(`${s.name}${on ? ' (Slotted)' : ''}\n\n${s.description}`));
@@ -844,7 +829,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     });
     // The stats they make (before gear), with what Body adds.
     const sx = B.x + 14 + rowsW + 14, sw = B.x + B.w - 14 - sx;
-    L.add(panel(this, sx, B.y + 38, sw, 6 * (rowH + 6) - 6));
+    L.add(panel(this, sx, B.y + 38, sw, bodyStats().length * (rowH + 6) - 6));
     L.add(text(this, sx + 12, B.y + 48, `Stats at Lv ${d.level}`, { fontSize: '14px', fontStyle: 'bold' }));
     L.add(text(this, sx + 12, B.y + 66, '(before gear)', { fontSize: '11px', color: COLORS.dim }));
     const base = levelStats(d.level, d.talents);
@@ -949,6 +934,7 @@ export class CharacterCreatorScene extends Phaser.Scene {
     if (!n) return;
     d.skillIds = [];
     delete d.skillRanks;
+    delete d.weaponSkills;
     delete d.passiveIds;
     delete d.body;
     toast(this, `Reset: ${n} skill point${n === 1 ? '' : 's'} back to spend.`, COLORS.good);

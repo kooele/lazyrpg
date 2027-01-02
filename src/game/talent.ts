@@ -1,13 +1,11 @@
-// Talent: a grade from F to S per growing stat that sets how fast it grows with level.
+// Talent: a grade from F to S for each of Health, Mana, P.Atk and M.Atk that sets how fast it grows with level.
 // Rolled when an Adventurer is created; C (100%) for anyone without one (enemies).
 import { STAT_CONFIG, type StatConfig } from '../data/stats';
-import { STAT_KEYS, TALENT_GRADES, type Character, type StatKey, type Talent, type Talents } from '../data/types';
+import { TALENT_GRADES, type Character, type StatKey, type Talent, type Talents } from '../data/types';
 import type { Rng } from './character';
 
-/** Stats that have a talent: the ones that grow with level. */
-export function talentStats(cfg: StatConfig = STAT_CONFIG): StatKey[] {
-  return STAT_KEYS.filter((k) => cfg.growthPerLevel[k] > 0);
-}
+/** Stats that have a talent (stats.json talent.stats). Armor and Resist grow too, but the same for everyone. */
+export const talentStats = (cfg: StatConfig = STAT_CONFIG): StatKey[] => cfg.talent.stats;
 
 /** Roll one grade with the talent.chance odds. */
 export function rollTalent(rng: Rng, cfg: StatConfig = STAT_CONFIG): Talent {
@@ -19,7 +17,7 @@ export function rollTalent(rng: Rng, cfg: StatConfig = STAT_CONFIG): Talent {
   return 'C';
 }
 
-/** A grade for every growing stat. */
+/** A grade for every stat that has a talent. */
 export function rollTalents(rng: Rng, cfg: StatConfig = STAT_CONFIG): Talents {
   const out: Talents = {};
   for (const k of talentStats(cfg)) out[k] = rollTalent(rng, cfg);
@@ -30,9 +28,9 @@ export const talentOf = (c: Pick<Character, 'talents'>, k: StatKey): Talent => c
 
 export const growthRate = (g: Talent, cfg: StatConfig = STAT_CONFIG) => cfg.talent.growthRate[g];
 
-/** Growth per level of a stat after talent (may be fractional; totals are rounded). */
+/** Growth per level of a stat after talent, if it has one (may be fractional; totals are rounded). */
 export const talentGrowth = (c: Pick<Character, 'talents'>, k: StatKey, cfg: StatConfig = STAT_CONFIG) =>
-  cfg.growthPerLevel[k] * growthRate(talentOf(c, k), cfg);
+  cfg.growthPerLevel[k] * (cfg.talent.stats.includes(k) ? growthRate(talentOf(c, k), cfg) : 1);
 
 /** Average growth rate over the talented stats (1 = all C). */
 export function talentScore(c: Pick<Character, 'talents'>, cfg: StatConfig = STAT_CONFIG): number {

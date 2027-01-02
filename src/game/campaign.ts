@@ -24,11 +24,11 @@ export const STRATEGY_OPTIONS: (CampaignOption<LayerDifficulty> & { factor: numb
   { id: 'veryHard', label: 'Very Hard', effect: '40% less income.', factor: 0.6 },
 ];
 
-/** Tactical Layer: how hard battles are. Enemies' Health, P.Atk, M.Atk and Defense are raised by `boost`. */
+/** Tactical Layer: how hard battles are. Enemies' Health, P.Atk, M.Atk and Armor are raised by `boost`. */
 export const TACTICS_OPTIONS: (CampaignOption<LayerDifficulty> & { boost: number })[] = [
   { id: 'normal', label: 'Normal', effect: 'Enemies as they are.', boost: 0 },
-  { id: 'hard', label: 'Hard', effect: 'Enemies have 25% more Health, P.Atk, M.Atk and Defense.', boost: 0.25 },
-  { id: 'veryHard', label: 'Very Hard', effect: 'Enemies have 50% more Health, P.Atk, M.Atk and Defense.', boost: 0.5 },
+  { id: 'hard', label: 'Hard', effect: 'Enemies have 25% more Health, P.Atk, M.Atk and Armor.', boost: 0.25 },
+  { id: 'veryHard', label: 'Very Hard', effect: 'Enemies have 50% more Health, P.Atk, M.Atk and Armor.', boost: 0.5 },
 ];
 
 const campaignOf = (state: Pick<GameState, 'campaign'>) => state.campaign;
@@ -45,7 +45,7 @@ export function incomeFor(state: Pick<GameState, 'campaign'>, gold: number): num
   return f === 1 ? gold : Math.round(gold * f);
 }
 
-/** How much enemies' Health, P.Atk, M.Atk and Defense are raised, for the campaign's Tactical Layer (0.25 = +25%). */
+/** How much enemies' Health, P.Atk, M.Atk and Armor are raised, for the campaign's Tactical Layer (0.25 = +25%). */
 export function enemyBoost(state: Pick<GameState, 'campaign'>): number {
   return TACTICS_OPTIONS.find((o) => o.id === campaignOf(state).tactics)?.boost ?? 0;
 }

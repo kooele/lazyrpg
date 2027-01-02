@@ -13,7 +13,7 @@ export interface ReachContext {
   basicMode?: (tag: string) => SkillDef | undefined;
 }
 
-/** The basic attack a 'weapon' skill uses: a bow's Melee mode for a Melee skill (forcedMode), else the current one. */
+/** The basic attack a 'weapon' skill uses: the bow mode it always uses (forcedMode), else the current one. */
 function basicFor(s: SkillDef, ctx: ReachContext): SkillDef {
   const mode = forcedMode(s);
   return (mode && ctx.basicMode?.(mode)) || ctx.basic;
@@ -23,7 +23,9 @@ export function rangeFor(s: SkillDef, ctx: ReachContext): number {
   // Movement is in points (grass = 4 per tile); convert to tiles.
   // Charges with a rangeScale (Blitz) run as far as the user's Movement allows, like movement skills.
   if (hasTag(s, 'movement') || hasTag(s, 'leap') || (s.charge && s.rangeScale !== undefined)) return Math.floor(((s.rangeScale ?? 1) * ctx.movement) / MOVEMENT_PER_TILE);
-  if (usesWeaponReach(s)) return basicFor(s, ctx).range;
+  // As far as a target next to the end of the dash (Lunge: 2 tiles and one more, which is 4 away cornerwise).
+  if (s.dash !== undefined) return Math.round((s.dash + 1) * Math.SQRT2);
+  if (usesWeaponReach(s)) return Math.min(basicFor(s, ctx).range + (s.weaponRangeBonus ?? 0), s.maxRange ?? Infinity);
   return s.range;
 }
 
@@ -32,7 +34,7 @@ export function minRangeFor(s: SkillDef, ctx: ReachContext): number {
 }
 
 export function losFor(s: SkillDef, ctx: ReachContext): LosRule | undefined {
-  return usesWeaponReach(s) ? basicFor(s, ctx).los : s.los;
+  return s.los ?? (usesWeaponReach(s) ? basicFor(s, ctx).los : undefined);
 }
 
 /**
@@ -77,7 +79,8 @@ export function skillShape(s: SkillDef, ctx: ReachContext): { kind: 'targets' | 
     default: {
       const r = rangeFor(s, ctx);
       const min = minRangeFor(s, ctx);
-      scan(r, (_p, d) => d >= min - EPS && withinRange(d, r));
+      const most = s.dash === undefined ? Infinity : s.dash + 1;
+      scan(r, (p, d) => d >= min - EPS && withinRange(d, r) && Math.max(Math.abs(p.x), Math.abs(p.y)) <= most);
       return { kind: 'targets', tiles };
     }
   }

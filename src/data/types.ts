@@ -7,17 +7,17 @@ export type Stats = Record<StatKey, number>;
 
 export const STAT_INFO: Record<StatKey, { name: string; short: string; description: string }> = {
   health: { name: 'Health', short: 'HP', description: 'Maximum health. The unit falls at 0.' },
-  mana: { name: 'Mana', short: 'MP', description: 'Maximum mana. (No skill costs mana yet.)' },
+  mana: { name: 'Mana', short: 'MP', description: 'Pays for skills. It does not come back during a battle, except by a few skills.' },
   pAtk: { name: 'Physical Attack', short: 'P.Atk', description: 'Power of physical skills. A skill deals a % of this as damage.' },
   mAtk: { name: 'Magic Attack', short: 'M.Atk', description: 'Power of magic skills and healing.' },
-  defense: { name: 'Defense', short: 'Def', description: 'Reduces damage taken: each point of Defense is +1% effective health.' },
+  defense: { name: 'Armor', short: 'Armor', description: 'Reduces damage taken: each point of Armor is +1% effective health.' },
   resist: { name: 'Resist', short: 'Res', description: 'Shrugs off debuffs: each point of Resist is +1% effective resistance to debuffs.' },
   movement: { name: 'Movement', short: 'Move', description: 'Movement points per turn: grass costs 4 a tile, undergrowth 6, shallow water and mud 8; diagonal steps cost 1.414x.' },
   vision: { name: 'Vision', short: 'Vis', description: 'How far the unit can see, in tiles. Enemies outside your units\' vision (or behind rocks) are hidden in fog of war.' },
-  pPen: { name: 'Physical Penetration', short: 'P.Pen', description: 'Flat Defense ignored by your Physical damage (after the percent part).' },
-  pPenPct: { name: 'Physical Penetration %', short: 'P.Pen%', description: 'Percent of Defense ignored by your Physical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
-  mPen: { name: 'Magic Penetration', short: 'M.Pen', description: 'Flat Defense ignored by your Magical damage (after the percent part).' },
-  mPenPct: { name: 'Magic Penetration %', short: 'M.Pen%', description: 'Percent of Defense ignored by your Magical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
+  pPen: { name: 'Physical Penetration', short: 'P.Pen', description: 'Flat Armor ignored by your Physical damage (after the percent part).' },
+  pPenPct: { name: 'Physical Penetration %', short: 'P.Pen%', description: 'Percent of Armor ignored by your Physical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
+  mPen: { name: 'Magic Penetration', short: 'M.Pen', description: 'Flat Armor ignored by your Magical damage (after the percent part).' },
+  mPenPct: { name: 'Magic Penetration %', short: 'M.Pen%', description: 'Percent of Armor ignored by your Magical damage. Percents from different sources multiply (50% and 25% = 62.5%).' },
 };
 
 /** Penetration stats: shown together as one line per damage type ("P.Pen: 50% | 10"), not in the usual stat lists. */
@@ -48,13 +48,13 @@ export interface QualityDef {
   name: string;
   /** Multiplier on the equipment's base stats (Crude 1, Common 2, Fine 4, Masterwork 7). */
   baseMultiplier: number;
-  /** Gold value of a weapon or armor of this quality. */
+  /** Gold value of a two-handed weapon or armor of this quality (a one-handed weapon and an off hand share it: pairSplit). */
   value: number;
   /** Only enemies use it (Goblin-Made): can't be equipped by the party. */
   enemyOnly: boolean;
 }
 
-/** What a weapon or armor gives: flat base stats (x quality), then multipliers on the unit's stats. */
+/** What a piece of equipment gives: flat base stats (x quality), then multipliers on the unit's stats. */
 interface GearStats {
   /** Flat stats added before the multipliers, times the quality's baseMultiplier. */
   base: Partial<Stats>;
@@ -65,10 +65,8 @@ interface GearStats {
 export interface WeaponDef extends GearStats {
   id: string;
   name: string;
-  /** Weapon class ("Mage", "2 Handed"...). */
-  class: string;
-  /** Short tag drawn on battle tokens. */
-  tag: string;
+  /** Hands it takes: a one-handed weapon goes with an off hand, a two-handed one leaves no hand for it. */
+  hands: 1 | 2;
   description: string;
   /** Pose and weapon drawn on figures (src/art/unitArt.js). */
   art: string;
@@ -82,6 +80,24 @@ export interface WeaponDef extends GearStats {
   builtIn: boolean;
 }
 
+/** What goes in the other hand beside a one-handed weapon (equipment.json offhands): its stats and the skills it brings. */
+export interface OffhandDef extends GearStats {
+  id: string;
+  name: string;
+  /** What it's called beside its weapon ("Sword and Dagger"). */
+  pairName: string;
+  description: string;
+  /** Skills it gives while it's in use (passives included). */
+  skills: string[];
+  /** Its weight in kg: what it takes of the cargo on the road when nobody has it equipped (see isKg). */
+  kg: number;
+  /** Always false: having none takes no entry. */
+  builtIn: false;
+}
+
+/** Any piece of equipment's definition. */
+export type GearDef = WeaponDef | OffhandDef | ArmorDef;
+
 export interface ArmorDef extends GearStats {
   id: string;
   name: string;
@@ -94,22 +110,21 @@ export interface ArmorDef extends GearStats {
   builtIn: boolean;
 }
 
-/** An equipped weapon or armor: its type (equipment.json id) and quality. */
+/** An equipped weapon, off hand or armor: its type (equipment.json id) and quality. */
 export interface Gear {
   type: string;
   quality: QualityId;
 }
 
 /** Kinds of equipment (and of the slots a character wears them in). */
-export const GEAR_KINDS = ['weapon', 'armor'] as const;
+export const GEAR_KINDS = ['weapon', 'offhand', 'armor'] as const;
 export type GearKind = (typeof GEAR_KINDS)[number];
 /**
  * Kinds of loot: materials (useful parts of a creature, gathered resources: sold at the marketplace), trophies (proof of a
  * kill, turned in at the city gate), essences (hold a soul or magical power: used on a member for XP, or sold) and
- * valuables (belongings and treasure: sold). Essences and valuables still have the ids `crystal` and `junk`, what they
- * were called, for older saves: see CLAUDE.md.
+ * valuables (belongings and treasure: sold).
  */
-export const LOOT_KINDS = ['material', 'trophy', 'crystal', 'junk'] as const;
+export const LOOT_KINDS = ['material', 'trophy', 'essence', 'valuable'] as const;
 /** Kinds of item in the party's stash: equipment and loot. */
 export const ITEM_KINDS = [...GEAR_KINDS, ...LOOT_KINDS] as const;
 
@@ -201,7 +216,7 @@ export interface WorkshopOrder {
   rush?: number;
 }
 
-export const isGearItem = (i: Item): i is GearItem => i.kind === 'weapon' || i.kind === 'armor';
+export const isGearItem = (i: Item): i is GearItem => (GEAR_KINDS as readonly string[]).includes(i.kind);
 
 export interface TagDef {
   id: string;
@@ -228,7 +243,7 @@ export interface StatusDef {
   statPct?: Partial<Stats>;
   /**
    * A flat stat bonus worked out from the caster's stats when applied (Protection:
-   * Defense + 25% of the caster's M.Atk). Kept on the unit's status as its `amount`.
+   * Armor + 25% of the caster's M.Atk). Kept on the unit's status as its `amount`.
    */
   casterScaled?: { stat: StatKey; pAtk?: number; mAtk?: number };
   /** Enemies can't target the unit directly or trigger overwatch on it (area attacks still hit). Ends when it attacks. */
@@ -252,20 +267,20 @@ export interface StatusDef {
   frozen?: boolean;
   /** Loses one stack each time it ticks and ends at 0 stacks (Burn, Chilled), instead of lasting a number of turns. Stacks are turns, not strength. */
   decay?: boolean;
-  /** Its damage (damagePctMaxHpPerStack, instantDamagePctMaxHp) is reduced by Defense and absorbed by shields, like a hit. */
+  /** Its damage (damagePctMaxHpPerStack, instantDamagePctMaxHp) is reduced by Armor and absorbed by shields, like a hit. */
   mitigated?: boolean;
-  /** Instant: applying it deals this share of the unit's max Health at once (ignores Defense and shields); it isn't kept. */
+  /** Instant: applying it deals this share of the unit's max Health at once (ignores Armor and shields); it isn't kept. */
   instantDamagePctMaxHp?: number;
   /** Toggled on and off by a skill (see SkillDef.toggleStatus); lasts until switched off. */
   toggle?: boolean;
   /** Mana the unit pays at the start of each of its turns to keep it; it switches off when it can't. */
   manaPerTurn?: number;
   /**
-   * Toggles: a share of max HP (ignoring Defense and shields) paid when switched on and at the start of each turn
+   * Toggles: a share of max HP (ignoring Armor and shields) paid when switched on and at the start of each turn
    * (Soul Ignition). It can't be switched on, and switches off, when the unit has no more HP than that.
    */
   hpPctPerTurn?: number;
-  /** The next time the unit spends its last AP this turn, it gets one free movement action (Hit and Run). */
+  /** The next time the unit spends 2 or more AP at once this turn, or its last AP, it gets one free movement action (Hit and Run). */
   bonusMove?: boolean;
   /** The share of its Movement that free move has (Nimble Escape: half). Missing = all of it. */
   bonusMoveShare?: number;
@@ -285,7 +300,7 @@ export interface StatusDef {
   debuffImmune?: boolean;
   /** Loses this many AP at the start of its turn, the movement AP first (Staggered from Sucker Punch). */
   apLoss?: number;
-  /** The next Mage spell that costs 2 AP or ends the turn costs 1 AP instead; used up by it (Quick Cast). */
+  /** The next spell that costs more than 1 AP costs 1 AP instead; used up by it (Quick Cast). */
   quickCast?: boolean;
   /** A toggle that only lasts the turn it's switched on: it switches off by itself when the unit's turn ends (Quick Cast). */
   thisTurnOnly?: boolean;
@@ -294,21 +309,35 @@ export interface StatusDef {
   /** Each free basic attack this status pays for deals this share less than the one before it that turn (Serial: 0.2
    *  = 80%, 60%...); none is gained once it would deal nothing. */
   freeAttackFalloff?: number;
-  /** While the unit has it, a turn-ending skill leaves its turn open for free actions (Serial's extra basic attack). */
-  keepsTurn?: boolean;
+  /** The unit's next weapon attack deals this much more, and uses the status up (Wound Up: 0.3). */
+  nextWeaponAttackPct?: number;
+  /** The unit's next attack, spells included, ignores this % more of the target's Armor, and uses the status up (Focused: 50, Aiming: 25). */
+  nextAttackPen?: number;
+  /** ...and this % of its Resist, against the debuffs it brings (Focused: 50). */
+  nextResistPen?: number;
+  /** The unit's next heal or shield also goes, at this share, to the friend nearest its target (Shared Light: 0.5). */
+  nextSupportShare?: number;
+  /** The unit's next shot with its weapon reaches this many tiles further (Aiming: 1). */
+  nextShotRange?: number;
+  /** Does nothing on the turn it's gained: it waits for its last turn (In the Zone). */
+  nextTurn?: boolean;
+  /** With that weapon, the unit's basic attacks can dash this many tiles to their target (In the Zone: dagger, 1). */
+  basicDash?: { weapon: string; tiles: number };
+  /** The first attack from the unit's opponent changes by `damage` (-0.5 = half), and it hits back at `counter` of its basic attack; that uses the status up (Parrying). */
+  parry?: { damage: number; counter: number };
+  /** From onKillStatus: only given for a kill on the unit's own turn (Serial's extra basic attack). */
+  ownTurnOnly?: boolean;
   /** Leaves a zone on the unit's tile when applied (Explosion: Burning Ground), from the applier's stats. */
   zone?: ZoneDef;
   /** Mana each weapon attack's extra hit costs; without it the status switches off. */
   manaPerHit?: number;
-  /** Toggles: the next weapon attack becomes a projectile shot with this range and extra P.Pen % (Hand Bow: none). */
-  weaponSwap?: { range: number; pPenPct: number };
   /** Each move (walk, Dash) and skill the unit uses, toggles aside, fails with this chance (0-1); its AP, mana and cooldown are still spent (Shocked). */
   failChance?: number;
 }
 
 /**
  * Damage types. A hit is split by what it scales with: P.Atk, Def and missing Health deal
- * Physical damage, M.Atk deals Magical damage. Both are reduced by Defense for now; the split is
+ * Physical damage, M.Atk deals Magical damage. Both are reduced by Armor for now; the split is
  * where type-specific rules (magic resistance, physical / magic penetration) will hook in.
  */
 export const DAMAGE_TYPES = ['physical', 'magical'] as const;
@@ -318,14 +347,14 @@ export type DamageType = (typeof DAMAGE_TYPES)[number];
 export interface DamagePart {
   pAtk?: number;
   mAtk?: number;
-  /** Scales with the attacker's Defense (e.g. a shield bash). */
+  /** Scales with the attacker's Armor (e.g. a shield bash). */
   def?: number;
   /** Fraction of the target's missing health. */
   missingHp?: number;
   /** Flat Magical damage (Explosion!: worked out from the mana it spent). */
   flatMagical?: number;
-  /** The hit isn't reduced by the target's Defense (Smite). */
-  ignoreDefense?: boolean;
+  /** This % of the target's Armor is ignored, whatever the damage type (Smite; Focus and Aim add theirs: see Battle.nextPen). */
+  pen?: number;
 }
 
 /**
@@ -360,7 +389,7 @@ export interface ZoneDef {
   turns: number;
   /** Damage per hit (none: the zone only applies statuses, e.g. Rain, Burning Ground). */
   hit?: DamagePart;
-  applyStatus: { status: string; turns: number; stacks?: number }[];
+  applyStatus: { status: string; turns: number; stacks?: number; strength?: number }[];
   /** Status stacks moved per hit, only on units that already have that status (Rain: +1 Chilled, -1 Burn). */
   shiftStatus?: { status: string; stacks: number }[];
   endTurnHits: number;
@@ -391,14 +420,15 @@ export const ELEMENTS = ['fire', 'ice', 'water'] as const;
 export type ZoneElement = (typeof ELEMENTS)[number];
 
 /**
- * Action points a skill costs. Units have 2 AP a turn: a movement AP and an action AP.
- *  0     – free action
- *  1     – uses the movement AP if unspent, else the action AP; the turn goes on while AP remain
- *  2     – uses both AP; the turn goes on (free actions still allowed)
- *  'end' – uses all remaining AP and ends the unit's turn
+ * Action points a skill costs. Units have 3 AP a turn: a movement AP, spent first if it's still there, and two action AP.
+ *  0 – free action
+ *  1 – two of them fit after a move, or one on top of a 2 AP skill by a unit that doesn't move
+ *  2 – most attacks and spells: can follow a move, or a 1 AP skill
+ *  3 – the whole turn: can't follow a move
+ * Nothing ends the turn: it goes on while there are AP left or free actions to use.
  */
-export type ApCost = 0 | 1 | 2 | 'end';
-export const AP_COSTS: readonly ApCost[] = [0, 1, 2, 'end'];
+export type ApCost = 0 | 1 | 2 | 3;
+export const AP_COSTS: readonly ApCost[] = [0, 1, 2, 3];
 
 export interface ConeDef {
   /** Full width of the cone in degrees. */
@@ -412,6 +442,8 @@ export interface ConeDef {
   attack?: boolean;
   /** It also covers the 8 tiles around the user, whichever way it points (Overwatch). */
   around?: boolean;
+  /** A watch: this much more damage for each tile the target has moved on its way in (Set Spear: 0.2). */
+  perTile?: number;
 }
 
 export interface SkillDef {
@@ -446,11 +478,14 @@ export interface SkillDef {
   heal?: { mAtk: number; missingHp?: number; maxHpPct?: number };
   /** Shield points: a fraction of the target's max HP, of its missing HP and/or of the caster's M.Atk. */
   shield?: { maxHpPct?: number; missingHpPct?: number; mAtk?: number; turns: number };
-  applyStatus?: { status: string; turns: number; stacks?: number }[];
+  /** `ifStatus`: only on a target that already had this one as the skill landed (Concuss). */
+  applyStatus?: { status: string; turns: number; stacks?: number; ifStatus?: string; strength?: number }[];
   knockback?: number;
   cleanse?: boolean;
   /** For target 'self': affect units within this distance of the caster. For 'emptyTile' (Heroic Leap): of the tile it lands on. */
   aoeRadius?: number;
+  /** For target 'emptyTile': the user steps onto a tile next to it or, while engaged, can stay where it is (Sidestep). */
+  step?: boolean;
   cone?: ConeDef;
   /** For target 'ground': the zone it places. */
   zone?: ZoneDef;
@@ -471,7 +506,7 @@ export interface SkillDef {
   inherits?: string[];
   /** Upgrades: added to an inherited number (Blitz costs Charge's mana + 20). Each key must be in `inherits`. */
   inheritBonus?: Record<string, number>;
-  /** Skills sharing a choice name exclude each other: only one of them can be learned. */
+  /** Skills sharing a choice name exclude each other: only one of them can be learned. (Weapon trees list their own: WeaponTreeDef.choices.) */
   choice?: string;
   /** Hit with the user's weapon basic attack this many times (in place of `hits`). */
   basicAttack?: number;
@@ -492,7 +527,7 @@ export interface SkillDef {
   engageWithin?: number;
   /** Statuses put on the user before the skill resolves (never resisted). */
   selfStatus?: { status: string; turns: number; stacks?: number }[];
-  /** Damage the user takes (after its own Defense) when the target survives the hits. */
+  /** Damage the user takes (after its own Armor) when the target survives the hits. */
   recoilIfSurvives?: DamagePart;
   /** A basic attack with switchable modes (the Bow): skill ids, the first is the default. */
   modes?: string[];
@@ -506,8 +541,10 @@ export interface SkillDef {
   toggleStatus?: string;
   /** Toggles: the cooldown starts when it switches off, not when it's switched on (Soul Ignition). */
   cooldownAfterOff?: boolean;
-  /** Toggles: no cooldown for switching on or off; it starts when the toggle's effect is used up (Swap to Hand Bow). */
-  cooldownWhenSpent?: boolean;
+  /** Has to be loaded: it starts each battle loaded, and each use empties it until the skill that `loads` it is used (Hand Bow Shot). */
+  loaded?: boolean;
+  /** The skill this one readies again; usable only while that one is empty (Reload). */
+  loads?: string;
   /** The user gets a stack of this status per unit the skill hit, allies included (Heroic Leap: Heroic Guard). */
   selfStatusPerUnitHit?: { status: string; turns: number };
   /** Passives: extra Vision while Stealthed (Scout). */
@@ -537,10 +574,29 @@ export interface SkillDef {
   allySpellShield?: NonNullable<SkillDef['shield']>;
   /** Stops the bleeding of a fallen ally next to the user (Stabilize): aimed at the body, and never on the skill bar. */
   stabilize?: boolean;
+  /** Puts what the unit sees on the map of an Explore quest (Map Area). Never on the skill bar. */
+  mapsArea?: boolean;
   /** Passives: Strategic Layer Health lost after a battle is multiplied by this (Iron Will: 0.5). */
   injuryRatio?: number;
-  /** Passives: +this share of Defense per share of missing HP (Iron Will: 1 = +1% per 1%). */
-  defensePerMissingHp?: number; // + this share of base Defense (stats) per share of missing HP, flat
+  /** Passives: +this share of Armor per share of missing HP (Iron Will: 1 = +1% per 1%). */
+  /** Passives: every attack of the unit's puts the status of `skill` on the enemy it hits, as strong as at the unit's rank of it, for `turns`, and `skill` itself for `ownTurns` (Deep Dents: Sunder's). */
+  attackStatus?: { skill: string; turns: number; ownTurns: number };
+  /** Passives: the damage the unit does to its own side changes by this share (Gentle Hand: -0.5). */
+  allyDamage?: number;
+  /** Enemies next to the unit don't lower its attack (Spacing; Room to Swing). */
+  roomToSwing?: boolean;
+  /** More damage to the enemy the unit is engaged with, by this share, while no other enemy is next to it (Single Combat: 0.15). */
+  duelBonus?: number;
+  /** Each attack on the same enemy in a turn deals `step` more than the last, up to `max` (Rhythm). */
+  rhythm?: { step: number; max: number };
+  /** The first enemy to walk, charge or leap next to the unit each turn takes its basic attack at this share, for free, while it isn't engaged (Keep Away: 0.5). */
+  stepAttack?: number;
+  /** Shots (see Battle.isShot) spend the unit's movement AP last, so it can still move after one (Light Feet). */
+  shotsKeepMove?: boolean;
+  /** While it hasn't moved this turn, the unit's shots reach this many tiles further, and cover doesn't weaken them (Steady: 1). */
+  steadyRange?: number;
+  block?: number; // this share less damage from the enemy it's engaged with or, while it isn't engaged, from projectiles (Block: 0.25)
+  defensePerMissingHp?: number; // + this share of base Armor (stats) per share of missing HP, flat
   /** For target 'ground' without a zone: the tiles it hits around the aimed tile ('cross' = the tile and its 4 neighbours). */
   shape?: 'cross';
   /** Damage multiplier against units with a unit tag (Smite: x1.5 against Evil). */
@@ -559,16 +615,37 @@ export interface SkillDef {
   pPenPct?: number;
   /** The unit right behind the target (away from the user) takes this share of the user's basic attack (Power Strike: 1 = 100%). */
   pierce?: number;
-  /** For 'weapon' self areas without a radius: added to the weapon's range (Circle Swing (Spear): -0.5). */
+  /** 'weapon' skills that reach as far as the weapon: added to its range (Circle Swing, Butt Strike: -0.5; Hook: 1). */
   weaponRangeBonus?: number;
   /** Heals the user for this share of the damage its hits deal (Life Drain). */
   lifeSteal?: number;
+  /** With lifeSteal, regenPct or onKillHealPct: the mana each heal takes. Without that much there's no healing (the hit still lands). */
+  healMana?: number;
   /** Pulls each target this many tiles toward the user (Luring Song), stopping when something is in the way. */
   pull?: number;
-  /** Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits` (default: the skill's). */
-  extraTargets?: { count: number; range: number; hits?: DamagePart[] };
+  /**
+   * Also hits up to `count` other enemies within `range` of the user, nearest first (Many Heads, Tail Spikes), with `hits`
+   * (default: the skill's). Without a range: ones it could be aimed at itself (Scatter).
+   */
+  extraTargets?: { count: number; range?: number; hits?: DamagePart[] };
   /** Line skills: hits every unit on the line instead of the first (Keening). */
   pierceLine?: boolean;
+  /** Line skills: the line is always this many tiles long, past the tile aimed at if that's nearer (Impale: 2). */
+  lineLength?: number;
+  /** 'weapon' skills that reach as far as the weapon: at most this far (Snap Shot: 3). */
+  maxRange?: number;
+  /** Charges: the most tiles it can run, when that isn't its range (Lunge: 2). */
+  dash?: number;
+  /** Charges: each hit gains this share of P.Atk for each tile run (Lunge: 0.3). */
+  dashDamage?: number;
+  /** It's a basic attack too, for what makes those free (Hand Bow Shot with In the Zone, Serial). */
+  countsAsBasic?: boolean;
+  /** It throws the user's off hand: none of that one's skills can be used for the rest of the battle (Dagger Throw). */
+  throwsOffhand?: boolean;
+  /** Gives the user back this share of its max mana (Meditate: 0.2). */
+  restoreMana?: number;
+  /** Passives: changes the mana the first spell after moving costs (Manaflow: -0.25). */
+  moveManaPct?: number;
   /** Brings `count` units of enemy type `type` onto the field: next to the user, or where the fallen lie within `radius` (Raise Dead). `label`: what they are, for the text ("Skeletons"). `ground`: with fewer bodies than that near, it raises up to that many from the earth beside it. */
   summon?: { type: string; count: number; from: 'adjacent' | 'corpses'; radius?: number; healthPct?: number; label: string; ground?: number };
   /** Can't be used while the user has one of these statuses (Regenerate: Burn). */
@@ -616,6 +693,14 @@ export interface SkillTreeDef {
   name: string;
   tab: SkillTab;
   skills: string[];
+}
+
+/** What a weapon teaches: tree skills that can only be learned, and kept, with that weapon in hand. */
+export interface WeaponTreeDef {
+  weapon: string;
+  skills: string[];
+  /** Groups of its skills of which only one can be learned. */
+  choices: string[][];
 }
 
 export const BODY_MODELS = ['m1', 'm2', 'm3', 'm4', 'f1', 'f2', 'f3', 'f4'] as const;
@@ -699,12 +784,10 @@ export interface EnemyDef {
    * a prisoner's level.
    */
   level: number;
-  /** Design (tools/balance/bestiary.sim.ts): how many of the unit type (enemies.json unit) it's worth in a fight. */
+  /** How many of the unit type (enemies.json unit) it's worth in a fight, as the last balance pass left it (tools/balance/health.ts). */
   worth?: number;
-  /** Design: the shape of its stats, before they're scaled to its worth. */
-  shape?: Partial<Stats>;
   /** Humans: the adventurer it's written as (talent C): its stats are that adventurer's, its loadout its gear and skills. */
-  adventurer?: { build: string; weapon: string; armor: string | null; quality: QualityId };
+  adventurer?: { build: string; weapon: string; offhand?: string; armor: string | null; quality: QualityId };
   /** A word on its size or kind ("40 kg", "a trained soldier for hire"). */
   size?: string;
   /**
@@ -774,6 +857,8 @@ export interface EnemyLoadout {
   /** Display name ("Bandit Thug"). */
   name: string;
   weapon: string;
+  /** What's in its other hand; missing = nothing. */
+  offhand?: string;
   /** Armor type; missing = no armor. */
   armor?: string;
   /** Extra skills this loadout fights with. */
@@ -805,6 +890,8 @@ export interface Character {
   enemyType?: string;
   /** Equipped weapon (missing / null = Unarmed). Monsters fight with their bodies and never have one. */
   weapon?: Gear | null;
+  /** What's in the other hand (missing / null = nothing). Always empty while the weapon takes both hands (see `wear`). */
+  offhand?: Gear | null;
   /** Equipped armor (missing / null = No Armor). */
   armor?: Gear | null;
   /**
@@ -825,6 +912,8 @@ export interface Character {
   skillIds: string[];
   /** Adventurers: ranks above 1 of learned tree skills (skill id → rank; a learned skill not listed is rank 1). */
   skillRanks?: Record<string, number>;
+  /** Adventurers: what they had learned with each weapon they don't hold now (weapon id → skill id → rank): learned again when they take it up (see `wear`). */
+  weaponSkills?: Record<string, Record<string, number>>;
   /** Adventurers: passive skills picked on the Passives tab, one per slot (a slot opens at each of passives.levels). */
   passiveIds?: string[];
   appearance: Appearance;
@@ -929,11 +1018,11 @@ export interface RivalParty {
   last: string;
   /** First day of the current stretch below its rank's renown threshold (0 = not below). */
   belowSince?: number;
-  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys (missing in saves from before rivals had any: see endow). */
-  gold?: number;
+  /** The party's own gold: its share of rewards, less wages, upkeep and whoever it buys. */
+  gold: number;
   /** One of the few that keep slaves. */
   slavers?: true;
-  /** Its leader (a member's character id; missing in saves from before rivals had one: see rivals.ts leaderOf). */
+  /** Its leader (a member's character id). */
   leader?: string;
 }
 
@@ -1184,7 +1273,7 @@ export interface GameState {
   lastQuestDay: number;
   questMembers: string[];
   /** What each member does on days they aren't on a quest (by character id; 'auto', or missing: they pick each day, see scheduleOf and activityOf). */
-  schedule: Record<string, 'auto' | 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace'>;
+  schedule: Record<string, 'auto' | 'recover' | 'training' | 'minorQuests' | 'dayOff' | 'marketplace'>;
   /** Food quality for each member the party feeds (by character id; missing = food.default in guild.json): 'none' is No Food. */
   food: Record<string, 'none' | 'poor' | 'common' | 'fine' | 'luxury'>;
   /** Where each housed member sleeps in the city (by character id; missing = their default, see defaultLodging): outside (No Lodging), the stables, an inn tier or an owned residence. */

@@ -9,7 +9,7 @@ import { refreshHall } from '../src/game/guild';
 import { parseSave, serializeSave } from '../src/game/save';
 import { setTraits } from '../src/game/traits';
 
-const start = () => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = () => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 describe('debug mode', () => {
   it('Refresh Hall replaces everyone in the guild hall, with names apart from the party and rivals', () => {

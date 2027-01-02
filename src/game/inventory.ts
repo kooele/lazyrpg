@@ -1,19 +1,16 @@
-// The party's stash: loot, and gear nobody is wearing. Every weapon and armor is made to fit one person, and only they can
+// The party's stash: loot, and gear nobody is wearing. Every piece of gear is made to fit one person, and only they can
 // wear it (GearItem.for): gear from battles and chests fits nobody, so it's for selling. Those out on the road use what the
 // party carries there (its cargo) instead of the stash.
 import { gainFor, incomeFor } from './campaign';
-import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
+import { GEAR_DEFS, QUALITIES } from '../data/content';
 import { LOOT } from '../data/enemies';
 import {
   GEAR_KINDS, ITEM_KINDS, STAT_KEYS, isGearItem,
   type Character, type GameState, type Gear, type GearItem, type GearKind, type Item, type LootItem, type StatKey,
 } from '../data/types';
-import { deriveStats, grantXp, newId } from './character';
-import { gearName } from './gear';
+import { deriveStats, grantXp, newId, takeOff, wear } from './character';
+import { bothHands, gearName, offhandBlock, resaleValue } from './gear';
 import { traitXp } from './traits';
-
-/** The character's slot for an item kind. */
-export const slotOf = (kind: GearKind): 'weapon' | 'armor' => kind;
 
 /** A new stash item: a piece of gear, made to fit `owner` (a character id; without one, nobody in the party). */
 export function makeItem(kind: GearKind, g: Gear, owner?: string): GearItem {
@@ -28,14 +25,14 @@ export function makeLoot(kind: LootItem['kind'], name: string, value: number, so
   return { id: newId('i'), kind, name, value: Math.max(0, Math.round(value)), source };
 }
 
-/** "Fine Longbow", "Wolf Pelt". */
+/** "Fine Bow", "Wolf Pelt". */
 export const itemName = (item: Item) => (isGearItem(item) ? gearName(item, item.kind) : item.name);
 
 /** What the item sells for, in gold: loot as it dropped, gear at smithy.resale of what the Smithy asks for one (it doesn't fit the buyer). */
-export const itemValue = (item: Item | Pick<GearItem, 'quality'>) => ('value' in item ? item.value : Math.round((QUALITIES[item.quality]?.value ?? 0) * SMITHY.resale));
+export const itemValue = (item: Item | Pick<GearItem, 'kind' | 'type' | 'quality'>) => ('value' in item ? item.value : resaleValue(item.kind, item));
 
 /** The XP an item gives when used on a member: an essence's, loot.essenceXp for each gold it's worth (0 = it can't be used). */
-export const itemXp = (item: Item) => (item.kind === 'crystal' ? Math.round(item.value * LOOT.essenceXp) : 0);
+export const itemXp = (item: Item) => (item.kind === 'essence' ? Math.round(item.value * LOOT.essenceXp) : 0);
 
 /** Put a piece of equipment in the stash (made to fit `owner`: see makeItem). */
 export function addItem(state: GameState, kind: GearKind, g: Gear, owner?: string): GearItem {
@@ -67,9 +64,9 @@ function useItems(state: GameState, c: Character, used: Item[]): void {
 }
 
 const QUALITY_ORDER = Object.keys(QUALITIES);
-const TYPE_ORDER = { weapon: Object.keys(WEAPONS), armor: Object.keys(ARMORS) };
+const TYPE_ORDER = Object.fromEntries(GEAR_KINDS.map((k) => [k, Object.keys(GEAR_DEFS[k])])) as Record<GearKind, string[]>;
 
-/** Items in display order: weapons, armor (in equipment.json order, best quality first), then materials, trophies, essences and valuables (most valuable first). */
+/** Items in display order: weapons, off hands, armor (in equipment.json order, best quality first), then materials, trophies, essences and valuables (most valuable first). */
 export function sortItems(items: Item[]): Item[] {
   return [...items].sort((a, b) => {
     const byKind = ITEM_KINDS.indexOf(a.kind) - ITEM_KINDS.indexOf(b.kind);
@@ -121,7 +118,7 @@ export function useEssences(state: GameState, memberId: string, itemIds: string[
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
   const ids = new Set(itemIds);
-  const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'crystal');
+  const used = itemsFor(state, c).filter((i): i is LootItem => ids.has(i.id) && i.kind === 'essence');
   if (!used.length) return 'No essence to use.';
   const xp = traitXp(c, gainFor(state, used.reduce((t, i) => t + itemXp(i), 0)));
   const levels = grantXp(c, xp);
@@ -132,8 +129,8 @@ export function useEssences(state: GameState, memberId: string, itemIds: string[
 }
 
 /**
- * Put on another piece made for this member, from the stash; the one they wore goes back there, still theirs to wear. Only
- * in the city. Returns an error or null.
+ * Put on another piece made for this member, from the stash; what comes off for it (see wear) goes back there, still theirs
+ * to wear. Only in the city. Returns an error or null.
  */
 export function equipItem(state: GameState, memberId: string, itemId: string): string | null {
   const c = state.party.find((m) => m.id === memberId);
@@ -143,10 +140,10 @@ export function equipItem(state: GameState, memberId: string, itemId: string): s
   if (!item) return 'That item is no longer in the stash.';
   if (!isGearItem(item)) return `${item.name} can't be equipped.`;
   if (item.for !== c.id) return `The ${itemName(item)} doesn't fit ${c.name}: gear only fits the person it was made for.`;
+  const full = item.kind === 'offhand' ? offhandBlock(c) : null;
+  if (full) return full;
   state.inventory = state.inventory.filter((i) => i !== item);
-  const old = c[slotOf(item.kind)];
-  if (old) addItem(state, item.kind, old, c.id);
-  c[slotOf(item.kind)] = { type: item.type, quality: item.quality };
+  for (const p of wear(c, item.kind, item)) addItem(state, p.kind, p.gear, c.id);
   return null;
 }
 
@@ -157,9 +154,8 @@ export function equipItem(state: GameState, memberId: string, itemId: string): s
 export function takeGear(state: GameState, c: Character): GearItem[] {
   const out: GearItem[] = [];
   for (const kind of GEAR_KINDS) {
-    const g = c[slotOf(kind)];
+    const g = takeOff(c, kind);
     if (g) out.push(makeItem(kind, g));
-    c[slotOf(kind)] = null;
   }
   gainItems(state, out, isAway(state, c));
   return out;
@@ -172,9 +168,12 @@ export interface StatChange {
   after: number;
 }
 
-/** What equipping `item` would do to the member's stats (only the stats that change). */
+/** What equipping `item` would do to the member's stats (only the stats that change; none for an off hand they've no hand for). */
 export function statChanges(c: Character, item: Pick<GearItem, 'kind' | 'type' | 'quality'>): StatChange[] {
   const before = deriveStats(c);
-  const after = deriveStats({ ...c, [slotOf(item.kind)]: { type: item.type, quality: item.quality } });
+  if (item.kind === 'offhand' && bothHands(c)) return [];
+  const worn = { ...c };
+  wear(worn, item.kind, item);
+  const after = deriveStats(worn);
   return STAT_KEYS.filter((k) => before[k] !== after[k]).map((key) => ({ key, before: before[key], after: after[key] }));
 }

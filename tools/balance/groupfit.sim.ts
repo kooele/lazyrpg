@@ -5,41 +5,33 @@
 //     All at once (a ridge-regularised logistic fit to every battle's score): the win curve (strength.winCurve); the
 //     expected party's correction by level (strength.skillGroupCorrection: what the one-on-one skill factors miss in a
 //     party's battles); and each enemy type's power as it fights in groups (one-on-one factors miss what area attacks
-//     do to a party, and what a party's area attacks do to a crowd). Tempo: each type's share-weighted battle length
-//     against the target length for the party's level (10 rounds at level 1 to 18 at 20), in fights about as hard as the
-//     level's typical quest (easy ones are short, hopeless ones too). Writes out/groupfit.json.
+//     do to a party, and what a party's area attacks do to a crowd). Also each type's share-weighted battle length, for
+//     information: nothing aims at one. Writes out/groupfit.json.
 //     LAMBDA (20) pulls the types' corrections toward none, LEVEL_LAMBDA (4) the levels'.
-//   PART=apply (MIN_BATTLES=8, MAX_STEP=0.35, TEMPO_SHORT=0.75, TEMPO_LONG=1.33, DAMP=1, MIN_TEMPO_BATTLES=MIN_BATTLES, TEMPO_ONLY)
-//     Folds out/groupfit.json into enemies.json and guild.json: the curve, the levels' correction, power times its
-//     correction (types seen in enough battles, at most e^MAX_STEP either way), and for types whose fights run too
-//     long or too short (tempo above TEMPO_LONG or below TEMPO_SHORT: the lengths in between are left alone), Health
-//     divided and attacks multiplied by the same t (at most 1.5 either way), which keeps their value (and so their
-//     worth and skulls) and brings their fights back to the nearest length allowed. Casters keep the stats of the
-//     adventurer they're written as. TEMPO_ONLY=1 changes only fight lengths.
+//   PART=apply (MIN_BATTLES=8, MAX_STEP=0.35, DAMP=1)
+//     Folds out/groupfit.json into enemies.json and guild.json: the curve, the levels' correction, and power times its
+//     correction (types seen in enough battles, at most e^MAX_STEP either way). Attacks and Health stay as they are.
 //   Reports fought before a change can be pooled with new ones once remeta.sim.ts has brought their model columns up to
-//   date (TEMPO_REPORTS: the ones to take fight lengths from).
+//   date.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
-import { STAT_KEYS, type Stats } from '../../src/data/types';
-import { fighterValue, groupDefense, questFighters, referenceParty, referenceSize, typicalScore, winChance } from '../../src/game/power';
+import type { Stats } from '../../src/data/types';
+import { fighterValue, groupDefense, questFighters, referenceParty, referenceSize } from '../../src/game/power';
+import { writeEnemies } from './health';
 import { LEVELS, between, levelShares, ridgeLogit } from './ridge';
 
 interface Cell { quest: { mix: Record<string, number>; type?: string }; party: { level: number; size?: number }; ratio: number }
 interface Run { score: number; rounds: number }
 
 const OUT = 'tools/balance/out/groupfit.json';
-/** The battle length aimed at for a party level: 10 rounds at level 1, 18 at 20 (and on). */
-const targetRounds = (L: number) => 10 + (8 * (Math.min(20, L) - 1)) / 19;
 
 test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const names = (process.env.REPORTS ?? 'lv1,lv2,bd1').split(',');
   const { a, b } = GUILD.strength.winCurve;
   const k = GUILD.strength.numbersExponent;
-  // Several rounds can be pooled for power; fight lengths go by TEMPO_REPORTS (the latest ones: default all).
-  const forTempo = (process.env.TEMPO_REPORTS ?? names.join(',')).split(',');
-  type Row = { x: number; shares: [string, number][]; runs: Run[]; L: number; tempo: boolean };
+  type Row = { x: number; shares: [string, number][]; runs: Run[]; L: number };
   const rows: Row[] = [];
   for (const n of names) {
     const r = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: Run[][] };
@@ -52,7 +44,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       const parts = q.map((f) => (f.weight ?? 1) * fighterValue(f, def) ** (2 / k));
       const total = parts.reduce((t, x) => t + x, 0);
       const types = Object.keys(s.quest.mix).filter((t) => s.quest.mix[t] > 0);
-      rows.push({ x: Math.log(s.ratio), shares: types.map((t, j) => [t, parts[j] / total]), runs: r.runs[i], L: s.party.level, tempo: forTempo.includes(n) && Math.abs(winChance(s.ratio) - typicalScore(s.party.level)) < 0.2 });
+      rows.push({ x: Math.log(s.ratio), shares: types.map((t, j) => [t, parts[j] / total]), runs: r.runs[i], L: s.party.level });
     });
   }
   const types = [...new Set(rows.flatMap((r) => r.shares.map(([t]) => t)))].sort();
@@ -69,70 +61,38 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   const d = Object.fromEntries(types.map((t, i) => [t, w[T0 + i] / (2 * B)]));
   const now = GUILD.strength.skillGroupCorrection;
   const levels = LEVELS.map((L, i): [number, number] => [L, between(now, L) * Math.exp(w[2 + i] / (2 * B))]);
-  const out: Record<string, { power: number; battles: number; tempo: number; tempoBattles: number }> = {};
+  const out: Record<string, { power: number; battles: number; rounds: number }> = {};
   for (const t of types) {
-    let n = 0, w = 0, tempo = 0, tn = 0;
+    let n = 0, rounds = 0;
     for (const r of rows) {
       const sh = r.shares.find(([x]) => x === t)?.[1] ?? 0;
       if (!sh) continue;
       n += r.runs.length * sh;
-      if (r.tempo) for (const run of r.runs) {
-        tn += sh;
-        w += sh;
-        tempo += sh * (run.rounds / targetRounds(r.L));
-      }
+      for (const run of r.runs) rounds += sh * run.rounds;
     }
-    out[t] = { power: Math.exp(d[t]), battles: Math.round(n), tempo: w ? tempo / w : 1, tempoBattles: Math.round(tn) };
+    out[t] = { power: Math.exp(d[t]), battles: Math.round(n), rounds: n ? rounds / n : 0 };
   }
   writeFileSync(OUT, JSON.stringify({ winCurve: { a: A, b: B }, levels, types: out }, null, 1));
   process.stdout.write(`winCurve a ${A.toFixed(3)} b ${B.toFixed(3)} (now ${a}, ${b}); correction by level ${levels.map(([L, c]) => `${L}: ${c.toFixed(3)}`).join(', ')}\n`);
-  const lines = types.map((t) => `${t.padEnd(20)} power x${out[t].power.toFixed(2)}  battles ${String(out[t].battles).padStart(5)}  tempo ${out[t].tempo.toFixed(2)}`);
+  const lines = types.map((t) => `${t.padEnd(20)} power x${out[t].power.toFixed(2)}  battles ${String(out[t].battles).padStart(5)}  rounds ${out[t].rounds.toFixed(1)}`);
   process.stdout.write(lines.join('\n') + '\n');
 });
 
 test.skipIf(process.env.PART !== 'apply')('apply', () => {
-  const { winCurve, levels, types: fit } = JSON.parse(readFileSync(OUT, 'utf8')) as { winCurve: { a: number; b: number }; levels: [number, number][]; types: Record<string, { power: number; battles: number; tempo: number; tempoBattles: number }> };
+  const { winCurve, levels, types: fit } = JSON.parse(readFileSync(OUT, 'utf8')) as { winCurve: { a: number; b: number }; levels: [number, number][]; types: Record<string, { power: number; battles: number }> };
   const minBattles = Number(process.env.MIN_BATTLES ?? 8);
   const maxStep = Number(process.env.MAX_STEP ?? 0.35);
-  const tempoShort = Number(process.env.TEMPO_SHORT ?? 0.75);
-  const tempoLong = Number(process.env.TEMPO_LONG ?? 1.33);
   // DAMP < 1 takes part of each correction (half-steps settle a second round that would otherwise swing back).
   const damp = Number(process.env.DAMP ?? 1);
-  const tempoOnly = !!process.env.TEMPO_ONLY;
-  const minTempo = Number(process.env.MIN_TEMPO_BATTLES ?? minBattles);
-  const path = 'src/data/enemies.json';
-  let text = readFileSync(path, 'utf8');
-  const lines: string[] = [];
+  const next: Record<string, { power: number; stats: Stats }> = {};
   for (const [id, f] of Object.entries(fit)) {
     const def = ENEMIES[id];
     if (!def) continue;
-    const m = !tempoOnly && f.battles >= minBattles ? Math.exp(Math.max(-maxStep, Math.min(maxStep, damp * Math.log(f.power)))) : 1;
+    const m = f.battles >= minBattles ? Math.exp(Math.max(-maxStep, Math.min(maxStep, damp * Math.log(f.power)))) : 1;
     const power = Math.round(def.power * m * 100) / 100;
-    // Casters keep the stats of the adventurer they're written as (factors.sim.ts).
-    const caster = !!def.adventurer && ['caster', 'cleric'].includes(def.adventurer.build);
-    const t = f.tempoBattles < minTempo || caster ? 1 : f.tempo > tempoLong ? Math.min(1.5, f.tempo / tempoLong) : f.tempo < tempoShort ? Math.max(1 / 1.5, f.tempo / tempoShort) : 1;
-    const st: Stats = { ...def.stats };
-    if (t !== 1) {
-      st.health = Math.round(st.health / t / 10) * 10;
-      st.pAtk = Math.round((st.pAtk * t) / 5) * 5;
-      st.mAtk = Math.round((st.mAtk * t) / 5) * 5;
-    }
-    if (power === def.power && t === 1) continue;
-    const start = text.indexOf(`\n    "${id}": {\n`);
-    const end = text.indexOf('\n    }', start);
-    let block = text.slice(start, end);
-    block = block.replace(/"power": [0-9.]+/, `"power": ${power}`);
-    const stats = `"stats": {${STAT_KEYS.filter((k) => st[k] || ['health', 'pAtk', 'defense', 'resist', 'movement', 'vision'].includes(k)).map((k) => `"${k}": ${st[k]}`).join(', ')}}`;
-    block = block.replace(/"stats": \{[^}]*\}/, stats);
-    text = text.slice(0, start) + block + text.slice(end);
-    lines.push(`${id.padEnd(20)} power ${def.power} -> ${power}${t !== 1 ? `, tempo x${t.toFixed(2)}: Health ${def.stats.health} -> ${st.health}, P.Atk ${def.stats.pAtk} -> ${st.pAtk}, M.Atk ${def.stats.mAtk} -> ${st.mAtk}` : ''}`);
+    next[id] = { power, stats: { ...def.stats } };
   }
-  JSON.parse(text);
-  writeFileSync(path, text);
-  if (tempoOnly) {
-    process.stdout.write(lines.join('\n') + '\n');
-    return;
-  }
+  const lines = writeEnemies(next);
   const round = (v: number, k: number) => Math.round(v * k) / k;
   let guild = readFileSync('src/data/guild.json', 'utf8');
   guild = guild.replace(/"winCurve": \{[^}]*\}/, `"winCurve": {"a": ${round(winCurve.a, 1000)}, "b": ${round(winCurve.b, 1000)}}`);

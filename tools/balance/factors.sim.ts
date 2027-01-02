@@ -8,11 +8,11 @@
 //     with it. Writes
 //     out/factors-NAME.json.
 //   PART=apply npx vitest run ... tools/balance/factors.sim.ts
-//     Folds every out/factors-*.json into enemies.json: each type's `power`, then its stats scaled (Health and attacks
-//     together) so it keeps its designed strength: a human an even match for an adventurer of its level (its duel
-//     level is its level), a monster with a `worth` that many Renegades. Casters keep their adventurer's stats instead
-//     (their skills carry them: apply prints their duel level, to tune their kits by). Run measure and apply twice: a
-//     factor moves a little with the stats it was measured at.
+//     Folds every out/factors-*.json into enemies.json: each type's `power`, then its Armor and Resist as designed
+//     (design.json) and the Health that keeps its designed strength (health.ts): a human an even match for an adventurer of
+//     its level (its duel level is its level), a monster a typical quest for the level it's meant for (design.json quest).
+//     Lists those whose Health would leave its range. Run measure and apply twice: a factor moves a little with the stats it was measured at.
+//     KEEP_POWER=1: power as it is (after changing design.json, or the party). TYPES=a,b: only these, the rest as they are.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES, WORTH_UNIT } from '../../src/data/enemies';
@@ -22,23 +22,25 @@ import { runAiTurn } from '../../src/game/ai';
 import { Battle, deploymentTiles, makeEnemy, makeUnit } from '../../src/game/battle';
 import { deriveStats, makeRng, type Rng } from '../../src/game/character';
 import { generateMap } from '../../src/game/maps';
-import { POWER, duelLevel, fighterValue, duelSkillFactor, referenceGearOdds, worth, type Fighter } from '../../src/game/power';
+import { POWER, duelLevel, fighterValue, duelSkillFactor, referenceGearOdds, typicalLevel, worth, type Fighter } from '../../src/game/power';
 import { buildCharacter } from '../../src/game/reference';
-import { gear } from '../../src/game/gear';
+import { DESIGN, report, solveHealth, writeEnemies } from './health';
 import { ROUND_CAP } from './sim';
 
 const DUEL_BUILDS = POWER.referenceParty.slice(0, 4);
 /** The two middle builds' factors this far apart (or more) don't agree on how strong a type is. */
 const SPLIT = 1.6;
+/** The highest level an enemy can have. */
+const MAX_LEVEL = POWER.range[1];
 const N = Number(process.env.N ?? 24);
 const STEPS = Number(process.env.STEPS ?? 9);
 
 type Make = (rng: Rng) => Character;
 
-/** Side A's win rate over n seeded one-on-one battles on random maps. */
-function winRate(a: Make, b: Make, n: number, seed0: number): number {
+/** Does side A win at least half of n seeded one-on-one battles on random maps? (Stops as soon as the rest can't change the answer.) */
+function winsHalf(a: Make, b: Make, n: number, seed0: number): boolean {
   let wins = 0;
-  for (let s = 0; s < n; s++) {
+  for (let s = 0; s < n && 2 * wins < n && 2 * (wins + n - s) >= n; s++) {
     const rng = makeRng(seed0 + s);
     const map = generateMap(rng);
     const pa = deploymentTiles(map, 'player', 1), pb = deploymentTiles(map, 'enemy', 1);
@@ -50,7 +52,7 @@ function winRate(a: Make, b: Make, n: number, seed0: number): number {
     }
     if (bt.outcome() === 'victory') wins++;
   }
-  return wins / n;
+  return 2 * wins >= n;
 }
 
 const likelyTier = (L: number) => {
@@ -109,7 +111,7 @@ test.skipIf(process.env.PART !== 'measure')('measure', () => {
       for (let i = 0; i < STEPS; i++) {
         const x = (lo + hi) / 2;
         const tid = scaledType(id, Math.exp(x));
-        if (withSummonsScaled(id, Math.exp(x), () => winRate(make, (rng) => makeEnemy(tid, 1, rng), N, 9000)) >= 0.5) lo = x;
+        if (withSummonsScaled(id, Math.exp(x), () => winsHalf(make, (rng) => makeEnemy(tid, 1, rng), N, 9000))) lo = x;
         else hi = x;
       }
       return even / Math.exp((lo + hi) / 2);
@@ -129,76 +131,32 @@ test.skipIf(process.env.PART !== 'measure')('measure', () => {
   writeFileSync(`tools/balance/out/factors-${process.env.NAME ?? 'all'}.json`, JSON.stringify(out));
 }, 7_200_000);
 
-/** The multiple of `def`'s Health and attacks at which `score(stats)` hits `want` (score rising with the multiple). */
-function solveScale(def: EnemyDef, score: (s: Stats) => number, want: number): number {
-  let lo = Math.log(0.05), hi = Math.log(20);
-  for (let i = 0; i < 60; i++) {
-    const x = (lo + hi) / 2;
-    if (score(scaled(def.stats, Math.exp(x))) < want) lo = x;
-    else hi = x;
-  }
-  return Math.exp((lo + hi) / 2);
-}
-
-/** Casters (human types written as a Caster or Cleric): they keep the adventurer's stats (see apply). */
-const isCaster = (d: EnemyDef) => !!d.adventurer && ['caster', 'cleric'].includes(d.adventurer.build);
-
-/** The stats of the adventurer a human type is written as: its build at its level, talent C, its own gear. */
-function adventurerStats(d: EnemyDef): Stats {
-  const a = d.adventurer!;
-  const c = buildCharacter(a.build, d.level, 'C', a.quality);
-  c.weapon = gear(a.weapon, a.quality);
-  c.armor = a.armor && a.armor !== 'none' ? gear(a.armor, a.quality) : null;
-  const s = deriveStats(c);
-  return Object.fromEntries(STAT_KEYS.map((k) => [k, Math.round(s[k])])) as Stats;
-}
-
-/** Stats rounded as enemies.json writes them: Health to 10, attacks to 5. */
-const tidy = (s: Stats): Stats => ({ ...s, health: Math.round(s.health / 10) * 10, pAtk: Math.round(s.pAtk / 5) * 5, mAtk: Math.round(s.mAtk / 5) * 5 });
-
 test.skipIf(process.env.PART !== 'apply')('apply', () => {
   const factors: Record<string, number> = {};
-  for (const f of readdirSync('tools/balance/out').filter((x) => /^factors-.*\.json$/.test(x))) Object.assign(factors, JSON.parse(readFileSync(`tools/balance/out/${f}`, 'utf8')));
-  const path = 'src/data/enemies.json';
-  let text = readFileSync(path, 'utf8');
-  const next: Record<string, { power: number; stats: Stats }> = {};
+  for (const f of process.env.KEEP_POWER ? [] : readdirSync('tools/balance/out').filter((x) => /^factors-.*\.json$/.test(x))) Object.assign(factors, JSON.parse(readFileSync(`tools/balance/out/${f}`, 'utf8')));
+  const next: Record<string, { power: number; stats: Stats; level?: number; worth?: number }> = {};
+  const notes: Record<string, string> = {};
   const powerOf = (id: string) => factors[id] ?? ENEMIES[id].power;
-  // Humans first (the Renegade is the unit monsters' worth is counted in): an even match for an adventurer of their
-  // level. Casters keep the adventurer's stats: their skills carry them (tune their kits until the duel level fits).
-  const humans = Object.values(ENEMIES).filter((d) => d.adventurer && !d.id.includes('__'));
-  for (const d of humans) {
+  const solve = (d: EnemyDef, strength: (s: Stats, power: number) => number, want: number) => {
     const power = powerOf(d.id);
-    if (isCaster(d)) {
-      const stats = { ...adventurerStats(d), mana: 0 };
-      next[d.id] = { power, stats };
-      process.stdout.write(`CASTER ${d.id}: level ${d.level}, duel level ${duelLevel([{ stats, factor: power }]).toFixed(2)} at power ${power}\n`);
-      continue;
-    }
-    const x = solveScale(d, (s) => duelLevel([{ stats: s, factor: power }]), d.level);
-    next[d.id] = { power, stats: tidy(scaled(d.stats, x)) };
-  }
-  const unit = { stats: next[WORTH_UNIT]?.stats ?? ENEMIES[WORTH_UNIT].stats, factor: powerOf(WORTH_UNIT) };
-  for (const d of Object.values(ENEMIES)) {
-    if (d.adventurer || d.id.includes('__')) continue;
-    const power = powerOf(d.id);
-    // Not measured (the builds were split, or it was left out): as it is.
-    const stats = d.worth === undefined || factors[d.id] === undefined ? d.stats : tidy(scaled(d.stats, solveScale(d, (s) => worth({ stats: s, factor: power }, unit), d.worth)));
+    const { stats, note } = solveHealth(d.id, d.stats, (s) => strength(s, power), want);
     next[d.id] = { power, stats };
+    if (note) notes[d.id] = note;
+  };
+  for (const d of Object.values(ENEMIES)) {
+    const quest = DESIGN[d.id].quest;
+    if (quest) solve(d, (s, factor) => typicalLevel([{ stats: s, factor, weight: quest[0] }]), quest[1]);
+    else solve(d, (s, factor) => duelLevel([{ stats: s, factor }]), d.level);
   }
-  const lines: string[] = [];
-  for (const [id, n] of Object.entries(next)) {
-    const start = text.indexOf(`\n    "${id}": {\n`);
-    if (start < 0) throw new Error(`no block for ${id}`);
-    const end = text.indexOf('\n    }', start);
-    let block = text.slice(start, end);
-    block = block.replace(/"power": [0-9.]+/, `"power": ${n.power}`);
-    const stats = `"stats": {${STAT_KEYS.filter((k) => n.stats[k] || ['health', 'pAtk', 'defense', 'resist', 'movement', 'vision'].includes(k)).map((k) => `"${k}": ${n.stats[k]}`).join(', ')}}`;
-    block = block.replace(/"stats": \{[^}]*\}/, stats);
-    text = text.slice(0, start) + block + text.slice(end);
-    const d = ENEMIES[id];
-    lines.push(`${id.padEnd(20)} power ${d.power} -> ${n.power}, Health ${d.stats.health} -> ${n.stats.health}, P.Atk ${d.stats.pAtk} -> ${n.stats.pAtk}, M.Atk ${d.stats.mAtk} -> ${n.stats.mAtk}`);
+  // What comes of it for a monster: the level of adventurer it's an even match for (shown on it), and how many Renegades it's worth.
+  const unit = { stats: next[WORTH_UNIT].stats, factor: next[WORTH_UNIT].power };
+  for (const d of Object.values(ENEMIES)) if (!d.adventurer) {
+    const f = { stats: next[d.id].stats, factor: next[d.id].power };
+    next[d.id].level = Math.max(1, Math.min(MAX_LEVEL, Math.round(duelLevel([f]))));
+    next[d.id].worth = Math.round(worth(f, unit) * 100) / 100;
   }
-  JSON.parse(text);
-  writeFileSync(path, text);
-  process.stdout.write(lines.join('\n') + '\n');
+  // TYPES: only these (one settled by hand), the rest as they are.
+  const only = process.env.TYPES?.split(',');
+  const picked = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => !only || only.includes(id)));
+  process.stdout.write(writeEnemies(picked(next)).join('\n') + report(picked(notes)));
 });

@@ -8,7 +8,8 @@
 //     enemy type in each quest type (threat in enemies.json): how dangerous it is there next to a plain fight. In steps:
 //       - Each quest type's average (questTypes.threatScale in guild.json), each group weighing as much as the board (or the
 //         Hunter's Guild) posts it: what an enemy goes by that has no number of its own there. In an Assault it's how much
-//         the enemies' numbers count instead (questTypes.numbersExponent), as they hold posts and are taken a post at a time.
+//         the enemies' numbers count instead (questTypes.numbersExponent), as they hold posts and are taken a post at a time;
+//         in a Defense both, as the raiders come in waves.
 //       - Each enemy type's own, by its share of each quest's power, every battle alike, held toward the average by a ridge
 //         (the one of RIDGES that predicts quests left out of the fit best). Enemies with under MIN_BATTLES battles there
 //         keep the average. A battle counts by the enemy's share of its group's power, so a boss with a crowd around it needs
@@ -22,6 +23,7 @@
 //     ever comes alone (a Hydra, an Ancient Dragon) goes by just those battles, which don't count toward the averages. Reports of plan levels (posted quests) can be pooled in. Writes
 //     out/typefit.json.
 //     KEEP_LEVELS=1 leaves that correction as it is: for refitting one quest type alone.
+//   PART=plan REPORTS=... lists the battles that would fill in what's short (out/typeplan.txt: type, count, seeds, groups).
 //   PART=apply ... writes them into guild.json and enemies.json. The scales move the levels groups are fought at, so
 //     run both again until they settle.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -29,7 +31,7 @@ import { test } from 'vitest';
 import { ENEMIES, ENEMY_GROUPS, LOCATION_GROUPS } from '../../src/data/enemies';
 import { GUILD } from '../../src/data/guild';
 import { RANKS, SPECIAL_QUEST_TYPES, type QuestType } from '../../src/data/types';
-import { makeQuest } from '../../src/game/board';
+import { groupMixes, makeQuest } from '../../src/game/board';
 import { makeRng } from '../../src/game/character';
 import { makeSpecialQuest } from '../../src/game/huntersGuild';
 import { enemyFighter, fighterValue, groupDefense, powerRatio, referenceParty, referenceSize, splitUp, type Fighter } from '../../src/game/power';
@@ -43,10 +45,13 @@ const OUT = 'tools/balance/out/typefit.json';
 const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
 const FOLDS = 3;
+/** How far apart (standard deviation) two battles of the same quest score, by luck alone: for quests fought only once, which can't show it themselves. */
+const LUCK = 0.22;
 const RIDGES = [40, 20, 10, 5, 2, 1];
-const MIN_BATTLES = 16;
-/** Quest types whose number is how much the enemies' numbers count, and the values tried. */
-const BY_NUMBERS: ReadonlySet<QuestType> = new Set<QuestType>(['assault']);
+/** (MIN_BATTLES=8 for refitting part of the numbers, with KEEP_SHORT, after enemies' skills changed.) */
+const MIN_BATTLES = Number(process.env.MIN_BATTLES ?? 16);
+/** Quest types in which the enemies' numbers count for less (whether they have an average as well), and the values tried. */
+const BY_NUMBERS: ReadonlyMap<QuestType, { average: boolean }> = new Map<QuestType, { average: boolean }>([['assault', { average: false }], ['defense', { average: true }]]);
 const NUMBERS = Array.from({ length: 33 }, (_, i) => Math.round((0.9 + i * 0.03) * 100) / 100);
 const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / Math.max(1, xs.length);
 
@@ -132,9 +137,15 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   /** A quest type's average (or how much numbers count), each group weighing as it's posted. */
   const average = (type: QuestType, rows: Row[]): { ln: number; numbers?: number } => {
     const fitRow = (r: Row, numbers?: number): FitRow => ({ offset: a + b * rate(r, () => 0, numbers).x + levelPart(r), features: [[0, -b]], n: r.weight * r.scores.length, sum: r.weight * sum(r.scores) });
-    if (!BY_NUMBERS.has(type)) return { ln: ridgeLogit(rows.map((r) => fitRow(r)), [0], [0])[0] };
-    const loss = (e: number) => sum(rows.map((r) => { const f = fitRow(r, e); const p = predict([0], f); return -f.sum * Math.log(p) - (f.n - f.sum) * Math.log(1 - p); }));
-    return { ln: 0, numbers: NUMBERS.map((e) => ({ e, l: loss(e) })).reduce((x, y) => (y.l < x.l ? y : x)).e };
+    const by = BY_NUMBERS.get(type);
+    if (!by) return { ln: ridgeLogit(rows.map((r) => fitRow(r)), [0], [0])[0] };
+    const tried = NUMBERS.map((numbers) => {
+      const list = rows.map((r) => fitRow(r, numbers));
+      const ln = by.average ? ridgeLogit(list, [0], [0])[0] : 0;
+      return { ln, numbers, loss: sum(list.map((f) => { const p = predict([ln], f); return -f.sum * Math.log(p) - (f.n - f.sum) * Math.log(1 - p); })) };
+    });
+    const { ln, numbers } = tried.reduce((x, y) => (y.loss < x.loss ? y : x));
+    return { ln, numbers };
   };
   /** How many battles each enemy type has had, each by its share of the quest's power. */
   const battlesOf = (rows: Row[], avg: { ln: number; numbers?: number }): Map<string, number> => {
@@ -164,9 +175,9 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
     for (let f = 0; f < FOLDS; f++) {
       const d = ridge === undefined ? {} : own(rows.filter((_, i) => i % FOLDS !== f), avg, ridge);
       rows.forEach((r, i) => {
-        if (i % FOLDS !== f || r.scores.length < 2) return;
+        if (i % FOLDS !== f) return;
         const m = mean(r.scores);
-        const noise = sum(r.scores.map((v) => (v - m) ** 2)) / (r.scores.length - 1) / r.scores.length;
+        const noise = r.scores.length < 2 ? LUCK ** 2 : sum(r.scores.map((v) => (v - m) ** 2)) / (r.scores.length - 1) / r.scores.length;
         out.push({ w: r.weight * r.scores.length, n: r.scores.length, sq: (m - expected(r, avg, d)) ** 2 - noise });
       });
     }
@@ -197,7 +208,7 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
       const short = [...sentIn(type)].filter(([t]) => (battles.get(t) ?? 0) < MIN_BATTLES);
       if (short.length) shorts.push(`${type}: ${short.map(([t]) => `${t} ${(battles.get(t) ?? 0).toFixed(1)}`).join(', ')}: --qtype ${type} --foes ${[...new Set(short.flatMap(([, g]) => g))].join(',')}`);
       report.push(`${type}: ${sum(rows.map((r) => r.scores.length))} battles of ${rows.length} quests. Typical miss in score, quests left out of the fit: ${one.posted.toFixed(1)} points with the average alone, ${each.posted.toFixed(1)} with enemies' own (every battle alike: ${one.alike.toFixed(1)}, ${each.alike.toFixed(1)}; ridge ${ridges[type]})\n`
-        + `  ${avg.numbers ? `numbersExponent ${avg.numbers} (now ${GUILD.questTypes.numbersExponent[type]})` : `average ${fits[type].scale} (now ${GUILD.questTypes.threatScale[type]})`}; ${list.length} enemies' own: ${list.map(([t, v]) => `${t} ${v}`).join(', ')}\n`);
+        + `  ${avg.numbers ? `numbersExponent ${avg.numbers} (now ${GUILD.questTypes.numbersExponent[type]}), ` : ''}average ${fits[type].scale} (now ${GUILD.questTypes.threatScale[type]}); ${list.length} enemies' own: ${list.map(([t, v]) => `${t} ${v}`).join(', ')}\n`);
     }
     if (!process.env.KEEP_LEVELS) byLevel = ridgeLogit(left, byLevel, LEVELS.map(() => 4 / (4 * b * b)));
   }
@@ -206,6 +217,48 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
   process.stdout.write(`${report.join('')}correction by level ${levels.map(([L, c], i) => `${L}: ${c} (now ${now[i]?.[1]})`).join(', ')}\n`
     + (shorts.length ? `SHORT of ${MIN_BATTLES} battles, fight more of:\n  ${shorts.join('\n  ')}\n` : `Every enemy has at least ${MIN_BATTLES} battles in every quest type it can be sent in.\n`));
   writeFileSync(OUT, JSON.stringify({ fits, levels }, null, 1));
+});
+
+test.skipIf(process.env.PART !== 'plan')('plan', () => {
+  // The battles still to fight so every enemy has MIN_BATTLES in every quest type: for the enemy that's shortest, more of the
+  // group it's the largest part of, until none is short. Groups that need alike run together: "TYPE COUNT SEEDS GROUPS".
+  const rows = (process.env.REPORTS ?? '').split(',').flatMap((n) => {
+    const d = JSON.parse(readFileSync(`tools/balance/out/${n}.json`, 'utf8')) as { summary: Cell[]; runs: { score: number }[][] };
+    return d.summary.map((cell, i) => row(cell, d.runs[i].map((r) => r.score)));
+  });
+  const lines: string[] = [];
+  for (const type of new Set(rows.map((r) => r.cell.quest.type))) {
+    const mine = rows.filter((r) => r.cell.quest.type === type);
+    const have = new Map<string, number>();
+    const share = new Map<string, { n: number; by: Map<string, number> }>();
+    for (const r of mine) {
+      const g = share.get(r.group) ?? { n: 0, by: new Map<string, number>() };
+      share.set(r.group, g);
+      g.n++;
+      rate(r, () => 0, GUILD.questTypes.numbersExponent[type]).shares.forEach((v, i) => {
+        have.set(r.types[i], (have.get(r.types[i]) ?? 0) + v * r.scores.length);
+        g.by.set(r.types[i], (g.by.get(r.types[i]) ?? 0) + v);
+      });
+    }
+    const more = new Map<string, number>();
+    for (let k = 0; k < 400; k++) {
+      const short = [...sentIn(type).keys()].filter((t) => (have.get(t) ?? 0) < MIN_BATTLES + 0.5).sort((x, y) => (have.get(x) ?? 0) - (have.get(y) ?? 0));
+      const best = short.flatMap((t) => [...share].filter(([, g]) => g.by.has(t)).map(([id, g]) => ({ id, g, t, v: g.by.get(t)! / g.n })).sort((x, y) => y.v - x.v).slice(0, 1))[0];
+      if (!best) break;
+      const n = Math.ceil((MIN_BATTLES + 0.5 - (have.get(best.t) ?? 0)) / best.v);
+      more.set(best.id, (more.get(best.id) ?? 0) + n);
+      for (const [t, v] of best.g.by) have.set(t, (have.get(t) ?? 0) + (n * v) / best.g.n);
+    }
+    const jobs = new Map<string, string[]>();
+    for (const [id, n] of more) {
+      const cells = Math.min(24, Math.max(1, groupMixes(id).length), Math.ceil(n / 2));
+      const seeds = 2 ** Math.ceil(Math.log2(Math.max(1, n / cells)));
+      const key = `${type} ${cells} ${seeds}`;
+      jobs.set(key, [...(jobs.get(key) ?? []), id]);
+    }
+    for (const [key, ids] of jobs) lines.push(`${key} ${ids.join(',')}`);
+  }
+  writeFileSync('tools/balance/out/typeplan.txt', lines.join('\n') + '\n');
 });
 
 test.skipIf(process.env.PART !== 'apply')('apply', () => {
@@ -223,7 +276,8 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
   for (const id of Object.keys(ENEMIES)) {
     const threat = { ...ENEMIES[id].threat };
     for (const [type, f] of Object.entries(fits) as [QuestType, Fitted][]) {
-      if (f.own[id] === undefined) delete threat[type];
+      // (KEEP_SHORT: one not measured enough yet keeps the number it had, till the battles that fill it in are fought.)
+      if (f.own[id] === undefined) { if (!process.env.KEEP_SHORT) delete threat[type]; }
       else threat[type] = f.own[id];
     }
     const start = text.indexOf(`\n    "${id}": {\n`);

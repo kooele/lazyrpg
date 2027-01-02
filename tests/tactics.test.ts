@@ -24,7 +24,7 @@ ARMORS.none.modifiers = {};
 const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
-function hero(weapon = 'sword_shield', skillIds: string[] = [], level = 1): Character {
+function hero(weapon = 'sword', skillIds: string[] = [], level = 1): Character {
   const c = createCharacter('H', '#3d7be0', weapon, undefined, undefined, '');
   c.skillIds = skillIds;
   c.level = level;
@@ -111,7 +111,7 @@ describe('Spacing', () => {
   });
 
   it('weakens heals and shields too, which go by M.Atk', () => {
-    const { battle, units: [cleric, ally] } = setup([{ c: hero('crystal', ['heal', 'barrier'], 5), team: 'player', at: [5, 4] }, { team: 'player', at: [8, 4] }]);
+    const { battle, units: [cleric, ally] } = setup([{ c: hero('staff', ['heal', 'barrier'], 5), team: 'player', at: [5, 4] }, { team: 'player', at: [8, 4] }]);
     const free = battle.healAmount(cleric, SKILLS.heal, ally);
     const shield = battle.shieldAmount(cleric, SKILLS.barrier, ally);
     ally.x = 6;
@@ -120,7 +120,7 @@ describe('Spacing', () => {
   });
 
   it('previews a move or a charge as if the unit already stood there, and changes nothing', () => {
-    const { battle, units: [u, foe] } = setup([{ c: hero('sword_shield', ['charge'], 5), team: 'player', at: [2, 4] }, { at: [5, 4] }, { at: [5, 5] }]);
+    const { battle, units: [u, foe] } = setup([{ c: hero('sword', ['charge'], 5), team: 'player', at: [2, 4] }, { at: [5, 4] }, { at: [5, 5] }]);
     const free = battle.stat(u, 'pAtk');
     expect(battle.asIfAt(u, { x: 4, y: 4 }, () => battle.stat(u, 'pAtk'))).toBe(Math.round(free * 0.9 * 0.93));
     expect(battle.asIfAt(u, { x: 4, y: 4 }, () => battle.stat(foe, 'pAtk'))).toBe(81); // the foe it would stand next to
@@ -132,13 +132,13 @@ describe('Spacing', () => {
   });
 
   it('a skill keeps the crowd it landed in for every hit, whoever falls', () => {
-    const { battle, units: [u, a, b, c] } = setup([{ c: hero('greatsword'), team: 'player', at: [5, 4] }, { at: [6, 4] }, { at: [4, 4] }, { at: [5, 5] }]);
+    const { battle, units: [u, a, b, c] } = setup([{ c: hero('spear', ['circle_swing']), team: 'player', at: [5, 4] }, { at: [6, 4] }, { at: [4, 4] }, { at: [5, 5] }]);
     a.hp = 1;
     const shown = [b, c].map((t) => battle.previewHits(u, SKILLS.circle_swing, t)[0]);
     const events = battle.perform(u, 'circle_swing', { x: 5, y: 4 });
     expect(a.alive).toBe(false);
     expect([b, c].map((t) => lost(events, t))).toEqual(shown);
-    expect(shown).toEqual([73, 73]); // 100 x 0.9^3
+    expect(shown).toEqual([91, 91]); // 125 x 0.9^3
     // Afterwards it goes by who is still there: the others were knocked back.
     expect(battle.stat(u, 'pAtk')).toBe(100);
   });
@@ -170,13 +170,13 @@ describe('Circling', () => {
     expect(spots(battle, u)).toEqual(['4,3', '4,4', '4,5', '5,3', '5,5']);
     const { path } = battle.move(u, { x: 5, y: 3 });
     expect(path).toEqual([{ x: 4, y: 3 }, { x: 5, y: 3 }]);
-    expect(u).toMatchObject({ x: 5, y: 3, ap: 1, engagedWith: foe.uid });
+    expect(u).toMatchObject({ x: 5, y: 3, ap: 2, engagedWith: foe.uid });
     expect(u.hp).toBe(500); // no free attack for the opponent
     expect(foe.engagedWith).toBe(u.uid);
     // It turns both backs: Backstab's tiles are on the far side of the opponent from it.
     expect(battle.behindTiles(foe)).toEqual(expect.arrayContaining([{ x: 5, y: 5 }, { x: 4, y: 5 }, { x: 6, y: 5 }]));
     battle.undoMove(u);
-    expect(u).toMatchObject({ x: 4, y: 4, ap: 2 });
+    expect(u).toMatchObject({ x: 4, y: 4, ap: 3 });
   });
 
   it('rough ground and wounds slow it, other units block it, and Frozen holds it', () => {
@@ -196,7 +196,7 @@ describe('Circling', () => {
   });
 
   it('Dash and Movement skills still need the engagement broken; breaking away gives the whole move back', () => {
-    const { battle, units: [u, foe] } = duel(openMap(), hero('sword_shield', ['charge'], 5));
+    const { battle, units: [u, foe] } = duel(openMap(), hero('sword', ['charge'], 5));
     expect(battle.engagementBlock(u, SKILLS.charge, { x: 10, y: 8 })).toBeTruthy();
     battle.move(u, { x: 4, y: 3 });
     expect(battle.canUseSkill(u, 'dash')).toBe(false);
@@ -345,17 +345,17 @@ describe('All-round Overwatch', () => {
       battle.perform(w, 'overwatch', { x: 6, y: 4 });
       return [...w.overwatch!.tiles].sort();
     };
-    expect(tiles('sword_shield')).toEqual(RING);
+    expect(tiles('sword')).toEqual(RING);
     expect(tiles('spear')).toEqual([...RING, '7,3', '7,4', '7,5'].sort());
-    expect(tiles('longbow')).toEqual(expect.arrayContaining([...RING, '10,4']));
+    expect(tiles('bow')).toEqual(expect.arrayContaining([...RING, '10,4']));
   });
 
   it('catches whoever steps next to the unit, from behind too, but not one who stays or walks away', () => {
-    expect(shot('sword_shield', [2, 4], [4, 4])).toBe(true);
-    expect(shot('longbow', [2, 4], [4, 4])).toBe(true);
-    expect(shot('sword_shield', [4, 4], [4, 5])).toBe(true); // already beside it, to another tile around it
-    expect(shot('sword_shield', [4, 4], [2, 4])).toBe(false);
-    expect(shot('sword_shield', [2, 4], [3, 4])).toBe(false);
+    expect(shot('sword', [2, 4], [4, 4])).toBe(true);
+    expect(shot('bow', [2, 4], [4, 4])).toBe(true);
+    expect(shot('sword', [4, 4], [4, 5])).toBe(true); // already beside it, to another tile around it
+    expect(shot('sword', [4, 4], [2, 4])).toBe(false);
+    expect(shot('sword', [2, 4], [3, 4])).toBe(false);
   });
 
   it('is off the map nowhere, and Set Spear keeps its own arc', () => {
@@ -380,7 +380,7 @@ describe('Danger Readout', () => {
   const total = (d: { damage: number }[]) => d.reduce((n, x) => n + x.damage, 0);
 
   it('counts who could hit a tile next turn, with the attack that would hurt most', () => {
-    const { battle, units: [u, near, far] } = setup([{ team: 'player', at: [1, 4] }, { at: [7, 4] }, { c: hero('longbow'), at: [11, 0] }]);
+    const { battle, units: [u, near, far] } = setup([{ team: 'player', at: [1, 4] }, { at: [7, 4] }, { c: hero('bow'), at: [11, 0] }]);
     // The swordsman walks 4 tiles and strikes 1.5; the archer walks 4 and shoots its bow's range, further still in its Indirect mode.
     expect(battle.dangerAt(u, { x: 1, y: 4 }).map((d) => d.foe)).toEqual([far]);
     expect(battle.dangerMap().get('1,4')).toBe(1);
@@ -410,14 +410,14 @@ describe('Danger Readout', () => {
     expect(battle.dangerAt(u, { x: 5, y: 4 })).toHaveLength(1);
     u.statuses.push({ id: 'stealth', name: 'Stealthed', debuff: false, stacks: 1, amount: 0, turns: 2, tick: 'start' });
     expect(battle.dangerAt(u, { x: 5, y: 4 })).toHaveLength(0);
-    const fog = setup([{ team: 'player', at: [0, 0] }, { c: hero('longbow'), at: [11, 8] }], openMap(), { ...STAT_CONFIG, vision: { enabled: true } });
+    const fog = setup([{ team: 'player', at: [0, 0] }, { c: hero('bow'), at: [11, 8] }], openMap(), { ...STAT_CONFIG, vision: { enabled: true } });
     expect(fog.battle.dangerAt(fog.units[0], { x: 3, y: 0 })).toHaveLength(0);
   });
 
   it('adds up with cover and the crowd on the tile, and every attack that is ready counts', () => {
     const map = openMap();
     map.tiles[4][3] = 'undergrowth';
-    const { battle, units: [u] } = setup([{ team: 'player', at: [2, 4] }, { c: hero('longbow'), at: [8, 4] }], map);
+    const { battle, units: [u] } = setup([{ team: 'player', at: [2, 4] }, { c: hero('bow'), at: [8, 4] }], map);
     const open = total(battle.dangerAt(u, { x: 2, y: 4 }));
     expect(open).toBe(80); // Direct Shot
     expect(total(battle.dangerAt(u, { x: 3, y: 4 }))).toBe(68); // undergrowth: 15% less

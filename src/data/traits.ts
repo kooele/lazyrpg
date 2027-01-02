@@ -136,7 +136,7 @@ export interface TraitDef {
   /** Multiplies the kg they can carry (travel.cargo.perMember; Strong Back). */
   cargo?: number;
   /** Multiplies what Minor Quests pay them (Handy). */
-  oddJobs?: number;
+  minorQuests?: number;
   /** On Marketplace duty: items sold a day instead of schedule.marketplaceItemsPerDay, and the price multiplier (Haggler). */
   marketItems?: number;
   marketPrice?: number;
@@ -225,14 +225,14 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   loyal: {
     name: 'Loyal',
-    description: 'Would follow the party leader anywhere: +5% P.Atk, M.Atk, Defense and Resist while fighting alongside them.',
+    description: 'Would follow the party leader anywhere: +5% P.Atk, M.Atk, Armor and Resist while fighting alongside them.',
     kind: 'good', group: 'nerve', rarity: 'rare',
     clashes: ['loner'],
     withLeader: { pAtk: 0.05, mAtk: 0.05, defense: 0.05, resist: 0.05 },
   },
   loner: {
     name: 'Loner',
-    description: 'Fights best on their own: +5% P.Atk, M.Atk and Defense while no ally is within 2 tiles. Their relationship rises half as fast.',
+    description: 'Fights best on their own: +5% P.Atk, M.Atk and Armor while no ally is within 2 tiles. Their relationship rises half as fast.',
     kind: 'mixed', group: 'nerve', rarity: 'uncommon',
     clashes: ['shieldmate', 'life_of_the_party', 'friendly'],
     alone: { range: 2, statPct: { pAtk: 0.05, mAtk: 0.05, defense: 0.05 } },
@@ -249,7 +249,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   veteran: {
     name: 'Veteran',
-    description: 'Has seen it all before: +3% Defense and Resist in battle, and battle rounds cost them a third less Morale. Set in their ways, they gain 10% less XP.',
+    description: 'Has seen it all before: +3% Armor and Resist in battle, and battle rounds cost them a third less Morale. Set in their ways, they gain 10% less XP.',
     kind: 'mixed', group: 'experience', rarity: 'uncommon', minLevel: 8,
     statPct: { defense: 0.03, resist: 0.03 },
     roundMorale: 0.67,
@@ -304,7 +304,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   shieldmate: {
     name: 'Shieldmate',
-    description: 'Years on a city wall taught them to hold a line: +5% Defense and Resist while an ally stands next to them.',
+    description: 'Years on a city wall taught them to hold a line: +5% Armor and Resist while an ally stands next to them.',
     kind: 'good', group: 'tank', rarity: 'uncommon',
     withAlly: { defense: 0.05, resist: 0.05 },
   },
@@ -333,7 +333,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
   },
   hedge_witch: {
     name: 'Hedge Witch',
-    description: 'Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist, as penetration ignores Defense.',
+    description: 'Learned village curses from an old woman in the woods: the statuses they put on enemies ignore 15% of their Resist, as penetration ignores Armor.',
     kind: 'good', group: 'mage', rarity: 'uncommon',
     resistPen: 0.15,
   },
@@ -527,7 +527,7 @@ export const TRAITS: Record<TraitId, TraitDef> = {
     name: 'Handy',
     description: 'Can fix anything: Minor Quests pay them twice as much.',
     kind: 'good', group: 'work', rarity: 'common',
-    oddJobs: 2,
+    minorQuests: 2,
   },
   haggler: {
     name: 'Haggler',

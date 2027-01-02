@@ -79,7 +79,7 @@ const SITE_LANDS: Record<string, { lands: readonly LandId[]; around?: readonly L
   sewers: { lands: ['sewers'] },
   millbrook: { lands: ['farmland', 'river'] },
   northToll: { lands: ['ruins'] },
-  kestrelFord: { lands: ['river'], around: ['river', 'meadow'] },
+  willowFord: { lands: ['river'], around: ['river', 'meadow'] },
   thornfield: { lands: ['farmland'], around: ['farmland'] },
   saintAvel: { lands: ['graveyard'] },
   waystone: { lands: ['forest', 'hills'], around: ['forest', 'hills'] },
@@ -104,12 +104,10 @@ const S = (id: string, name: string, x: number, y: number, habitat: Habitat, abo
   return { ...N(id, name, x, y, 'site', about, label), habitat, lands: SITE_LANDS[id]?.lands ?? HABITAT_LANDS[habitat], around };
 };
 
-// Some ids are from older names or places, kept so saves with a party or a quest there still load: bastion (Crossroad),
-// kestrelFord (Willow Ford), se1 (the cliff top on the Cliff Road), eastEnd (where the Moor Track meets it).
 const PLACES: RegionNode[] = [
   N(CITY_NODE, 'Arch City', 893, 360, 'city', 'The Commonwealth\'s great trade port on the Grey.', 'above'),
   N('roads', 'the Cold Roads', 1045, 350, 'sea', 'The anchorage off the harbour, where the pilots wait.'),
-  N('bastion', 'Crossroad', 648, 762, 'fort', 'The fortress holding the only pass through the Southern Range.', 'right'),
+  N('crossroad', 'Crossroad', 648, 762, 'fort', 'The fortress holding the only pass through the Southern Range.', 'right'),
   // Small towns on the roads (nothing to do there yet).
   N('crowhaven', 'Crowhaven', 863, 122, 'town', 'A fishing and market town up the Coast Road.', 'right'),
   N('kestrel', 'Kestrel', 428, 165, 'town', 'A river town on the Assembly Road, where the grain barges load.', 'above'),
@@ -117,12 +115,12 @@ const PLACES: RegionNode[] = [
   // Where roads meet, and where the ones that lead off the map stop (nothing to see).
   N('hillFork', 'the fork below Kestrel', 421, 246, 'junction'),
   N('marchFork', 'the March fork', 664, 590, 'junction'),
-  N('se1', 'the cliff top', 990, 519, 'junction'),
+  N('cliffTop', 'the cliff top', 990, 519, 'junction'),
   N('hillEnd', 'the western hills', 167, 413, 'junction'),
   N('forestEnd', 'the old forest', 199, 630, 'junction'),
   N('passEnd', 'the top of the pass', 648, 905, 'junction'),
   N('westEnd', 'the foot of the mountains', 465, 753, 'junction'),
-  N('eastEnd', 'the sea cliffs', 952, 645, 'junction'),
+  N('seaCliffs', 'the sea cliffs', 952, 645, 'junction'),
   N('cliffEnd', 'the southern cliffs', 990, 684, 'junction'),
   // Quest sites in the city: no journey (0 days). Low-level bandits in the slums; rats and slimes in the sewers.
   {
@@ -136,7 +134,7 @@ const PLACES: RegionNode[] = [
   // Quest sites by land: none on a road, each down a path from the nearest one (the last leg of the way).
   S('millbrook', 'Millbrook', 796, 322, 'farmland', 'Watermills and granaries on the river bank, a morning from the gate.', 'left'),
   S('northToll', 'the North Toll', 820, 222, 'ruin', 'An old toll house on a lane the Coast Road left behind.', 'left'),
-  S('kestrelFord', 'Willow Ford', 742, 283, 'farmland', 'The old ford on the river, upstream of the city.', 'left'),
+  S('willowFord', 'Willow Ford', 742, 283, 'farmland', 'The old ford on the river, upstream of the city.', 'left'),
   S('thornfield', 'Thornfield', 726, 420, 'farmland', 'Hedged fields where the farms give way to the March.', 'left'),
   S('fallowCross', 'Fallow Cross', 590, 640, 'moor', "Where the old drovers' tracks cross, out in the open March.", 'left'),
   S('saintAvel', "Saint Avel's Chapel", 545, 530, 'graveyard', 'A pilgrim chapel and its graveyard on a rise south of the Arlenn road.'),
@@ -201,14 +199,14 @@ const ROADS: { road: string; a: string; b: string; via: Pt[] }[] = [
       [851, 405], [815, 430], [797, 447], [771, 460], [756, 474], [740, 482], [730, 491], [723, 501], [717, 528], [706, 548],
     ],
   },
-  { road: 'the South Road', a: 'marchFork', b: 'bastion', via: [[661, 611], [665, 647], [654, 683], [652, 739]] },
-  { road: 'the Pass Road', a: 'bastion', b: 'passEnd', via: [[654, 798], [654, 824], [648, 841]] },
-  { road: 'the West Track', a: 'bastion', b: 'westEnd', via: [[611, 761], [580, 764], [562, 760], [537, 761], [511, 755], [485, 752]] },
-  { road: 'the Moor Track', a: 'bastion', b: 'eastEnd', via: [[684, 747], [714, 729], [744, 716], [754, 703], [769, 694], [781, 681], [796, 673], [808, 668], [830, 665], [839, 661], [881, 656], [905, 650], [916, 648], [940, 649]] },
+  { road: 'the South Road', a: 'marchFork', b: 'crossroad', via: [[661, 611], [665, 647], [654, 683], [652, 739]] },
+  { road: 'the Pass Road', a: 'crossroad', b: 'passEnd', via: [[654, 798], [654, 824], [648, 841]] },
+  { road: 'the West Track', a: 'crossroad', b: 'westEnd', via: [[611, 761], [580, 764], [562, 760], [537, 761], [511, 755], [485, 752]] },
+  { road: 'the Moor Track', a: 'crossroad', b: 'seaCliffs', via: [[684, 747], [714, 729], [744, 716], [754, 703], [769, 694], [781, 681], [796, 673], [808, 668], [830, 665], [839, 661], [881, 656], [905, 650], [916, 648], [940, 649]] },
   // The Cliff Road goes on down the coast, past the end of the Moor Track, to the headland Merrow stands on.
-  { road: 'the Cliff Road', a: CITY_NODE, b: 'se1', via: [[902, 427], [925, 461], [931, 466], [956, 477], [961, 485], [978, 499]] },
-  { road: 'the Cliff Road', a: 'se1', b: 'eastEnd', via: [[992, 528], [989, 545], [991, 550], [995, 567], [993, 578], [995, 590], [1000, 600], [1000, 614], [998, 621], [985, 634], [962, 644]] },
-  { road: 'the Cliff Road', a: 'eastEnd', b: 'cliffEnd', via: [[962, 649], [983, 659], [991, 675]] },
+  { road: 'the Cliff Road', a: CITY_NODE, b: 'cliffTop', via: [[902, 427], [925, 461], [931, 466], [956, 477], [961, 485], [978, 499]] },
+  { road: 'the Cliff Road', a: 'cliffTop', b: 'seaCliffs', via: [[992, 528], [989, 545], [991, 550], [995, 567], [993, 578], [995, 590], [1000, 600], [1000, 614], [998, 621], [985, 634], [962, 644]] },
+  { road: 'the Cliff Road', a: 'seaCliffs', b: 'cliffEnd', via: [[962, 649], [983, 659], [991, 675]] },
 ];
 
 /** Where a track leaves a road between two places: a turn-off of its own (its name, and about where on the map). */
@@ -221,11 +219,11 @@ interface TurnOff { id: string; name: string; at: Pt }
  */
 const TRACKS: { a: string | TurnOff; b: string | TurnOff; via?: Pt[] }[] = [
   // Along the river's south bank, and over the old ford to the country north of it.
-  { a: 'millbrook', b: 'kestrelFord', via: [[790, 318], [775, 311], [759, 303], [746, 300]] },
-  { a: 'kestrelFord', b: 'northToll', via: [[750, 272], [772, 258], [800, 243]] },
-  { a: 'kestrelFord', b: 'hollowCreek', via: [[731, 275], [705, 262], [690, 248], [672, 236], [655, 213], [641, 183]] },
+  { a: 'millbrook', b: 'willowFord', via: [[790, 318], [775, 311], [759, 303], [746, 300]] },
+  { a: 'willowFord', b: 'northToll', via: [[750, 272], [772, 258], [800, 243]] },
+  { a: 'willowFord', b: 'hollowCreek', via: [[731, 275], [705, 262], [690, 248], [672, 236], [655, 213], [641, 183]] },
   // Field lanes from the Assembly Road to the edge of the March.
-  { a: 'thornfield', b: 'kestrelFordTurn', via: [[744, 404], [741, 381]] },
+  { a: 'thornfield', b: 'willowFordTurn', via: [[744, 404], [741, 381]] },
   {
     a: { id: 'marchTrack', name: 'the turn-off for the March', at: [510, 460] }, b: { id: 'droversTurn', name: "the drovers' turn-off", at: [684, 351] },
     via: [[540, 452], [575, 438], [600, 428], [612, 421], [628, 425], [640, 417], [650, 412], [660, 400], [672, 377]],

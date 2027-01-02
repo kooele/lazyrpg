@@ -37,7 +37,7 @@ export function target(L: number): number {
 }
 
 export interface Ability { name: string; does: string; skill?: string; new?: boolean; mechanic?: string }
-export interface AdventurerSpec { level: number; build: string; weapon: string; armor: string; quality: string }
+export interface AdventurerSpec { level: number; build: string; weapon: string; offhand?: string; armor: string; quality: string }
 export interface TypeDef {
   name: string; cat: string; ai: string; art: string; size?: string; power?: number; tags?: string[]; loadouts?: string; worth?: number;
   stats?: Partial<Stats>;
@@ -159,6 +159,7 @@ export const worth = (f: Fighter, unit: Fighter) => (value(f, unit.stats.defense
 export function adventurerOf(a: AdventurerSpec): Character {
   const c = buildCharacter(a.build, a.level, 'C', a.quality as never);
   c.weapon = gear(a.weapon, a.quality as never);
+  c.offhand = a.offhand ? gear(a.offhand, a.quality as never) : null;
   c.armor = a.armor === 'none' ? null : gear(a.armor, a.quality as never);
   return c;
 }

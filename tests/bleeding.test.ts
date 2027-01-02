@@ -19,7 +19,7 @@ const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 10, h = 7): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 function hero(name = 'H', o: Partial<Character> = {}): Character {
-  const c = createCharacter(name, '#3d7be0', 'sword_shield', undefined, undefined, '');
+  const c = createCharacter(name, '#3d7be0', 'sword', undefined, undefined, '');
   c.morale = 100;
   return Object.assign(c, o);
 }
@@ -141,17 +141,16 @@ describe('Stabilize', () => {
     const c = hero();
     expect(allSkills(c)).toContain('stabilize');
     expect(skillBarLayout(c)).not.toContain('stabilize');
-    expect(SKILLS.stabilize.ap).toBe('end');
+    expect(SKILLS.stabilize.ap).toBe(2);
   });
 
-  it('an ally next to them stops the bleeding, ending their turn', () => {
+  it('an ally next to them stops the bleeding, for 2 AP', () => {
     const { b, l, t } = felled();
     round(b);
     expect(b.stabilizeTargets(t)).toEqual([l]);
     const events = b.perform(t, 'stabilize', l);
     expect(events).toContainEqual({ type: 'stabilized', source: t.uid, target: l.uid, health: 30 });
-    expect(t.acted).toBe(true);
-    expect(b.canAct(t)).toBe(false);
+    expect(t).toMatchObject({ ap: 1, moved: true });
     for (let i = 0; i < 5; i++) round(b);
     expect(l.down).toMatchObject({ state: 'stable', health: 30, bled: 10 });
     expect(l.alive).toBe(false); // still out of the fight

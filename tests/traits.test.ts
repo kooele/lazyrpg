@@ -23,16 +23,15 @@ import { CITY_NODE } from '../src/data/region';
 import { getawayChance } from '../src/game/encounters';
 import { buyGear, orderGear, smithyDay } from '../src/game/smithy';
 import { expectedGift, giftRelationship, handOverText, type HandOver } from '../src/game/gifts';
-import { gear, gearName } from '../src/game/gear';
-import { itemValue } from '../src/game/inventory';
+import { gear, gearName, resaleValue } from '../src/game/gear';
 import { cargoCapacity } from '../src/game/cargo';
 import { eatSupplies, nightlySupplies } from '../src/game/supplies';
-import { upgradeOf } from '../src/game/wealth';
+import { nextUpgrade, upgradeOf } from '../src/game/wealth';
 
 // Spacing is off here (neighbours would lower every number below); tactics.test.ts covers it.
 STAT_CONFIG.spacing.attackPenalty = 0;
 
-const hero = (name = 'H', weapon = 'sword_shield'): Character => {
+const hero = (name = 'H', weapon = 'sword'): Character => {
   const c = createCharacter(name, '#3d7be0', weapon, undefined, undefined, '');
   c.morale = 100;
   return c;
@@ -555,17 +554,19 @@ describe('gifts', () => {
     const s = start();
     s.gold = 5000;
     const c = member(s);
+    c.offhand = null;
+    c.skillIds = []; // (no weapon skills to unlearn)
     const old = c.weapon!;
-    expect(orderGear(s, c.id, 'weapon', 'longbow', 'fine')).toBeNull();
+    expect(orderGear(s, c.id, 'weapon', 'bow', 'fine')).toBeNull();
     expect(c.relationship).toBe(20); // only once it's handed over
     let lines: string[] = [];
     for (let i = 0; i < 5; i++) lines = smithyDay(s);
-    const sold = itemValue(old);
-    expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Longbow. ${c.name}'s relationship +25. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
-    expect(c.weapon).toEqual({ type: 'longbow', quality: 'fine' });
+    const sold = resaleValue('weapon', old);
+    expect(lines).toEqual([`The Smithy finished ${c.name}'s Fine Bow. ${c.name}'s relationship +25. They sold their old ${gearName(old, 'weapon')} (${sold} gold).`]);
+    expect(c.weapon).toEqual({ type: 'bow', quality: 'fine' });
     expect([s.inventory, c.wealth, c.relationship]).toEqual([[], sold, 20 + 25]);
     // Their target gear is now the gift's type.
-    expect(upgradeOf(c, 'weapon')).toMatchObject({ type: 'longbow', quality: 'masterwork' });
+    expect(upgradeOf(c, 'weapon')).toMatchObject({ type: 'bow', quality: 'masterwork' });
     // It goes with them if they leave.
     leaveParty(s, c);
     expect(s.inventory).toEqual([]);
@@ -577,7 +578,7 @@ describe('gifts', () => {
     s.gold = 5000;
     const c = member(s);
     const armor = (quality: string, type = 'mail') => {
-      const expected = expectedGift(c, 'armor', quality);
+      const expected = expectedGift(c, 'armor', type, quality);
       const r = buyGear(s, c.id, 'armor', type, quality) as HandOver;
       expect(r.relationship).toBeCloseTo(expected);
       return r;
@@ -592,12 +593,30 @@ describe('gifts', () => {
     expect(handOverText(c, worse)).toContain('relationship +0.4.');
     expect(c.relationship).toBeCloseTo(20 + 1 + 5 + 2 + 0.4);
     // Masterwork: 125, up to the limit of 100.
-    expect([giftRelationship('fine', true), giftRelationship('fine', false), giftRelationship('masterwork', true), giftRelationship('masterwork', false)]).toEqual([25, 10, 125, 50]);
-    expect(expectedGift(c, 'armor', 'masterwork')).toBeCloseTo(100 - 28.4);
+    expect([giftRelationship(500, true), giftRelationship(500, false), giftRelationship(2500, true), giftRelationship(2500, false)]).toEqual([25, 10, 125, 50]);
+    expect(expectedGift(c, 'armor', 'mail', 'masterwork')).toBeCloseTo(100 - 28.4);
     expect(orderGear(s, c.id, 'armor', 'mail', 'masterwork')).toBeNull();
     for (let i = 0; i < 25; i++) smithyDay(s);
     expect(c.relationship).toBe(100);
     expect(buyGear(s, s.mainId, 'armor', 'mail', 'common')).toMatchObject({ given: 'Common Mail', relationship: 0, sold: null, next: null });
+  });
+
+  it('one-handed weapons and off hands are smaller gifts, and a two-handed weapon has them sell both they had', () => {
+    const s = start();
+    s.gold = 5000;
+    const c = member(s);
+    Object.assign(c, { weapon: gear('sword'), offhand: null });
+    expect(expectedGift(c, 'weapon', 'sword', 'fine')).toBe(15); // 300 gold
+    expect(expectedGift(c, 'offhand', 'shield', 'fine')).toBe(10); // 200 gold
+    c.weapon = gear('sword', 'fine');
+    c.offhand = gear('shield');
+    c.armor = null;
+    expect(nextUpgrade(c)).toMatchObject({ kind: 'offhand', type: 'shield', quality: 'common', price: 40 });
+    const had = c.wealth ?? 0;
+    const r = buyGear(s, c.id, 'weapon', 'spear', 'common') as HandOver;
+    expect(r.sold).toEqual({ name: 'Fine Sword and Crude Shield', gold: 150 + 4 });
+    expect(handOverText(c, r)).toContain('They sold their old Fine Sword and Crude Shield (154 gold).');
+    expect([c.weapon, c.offhand, c.wealth]).toEqual([gear('spear', 'common'), null, had + 154]);
   });
 
   it('Materialistic members value gifts double, and the rest half', () => {
@@ -607,7 +626,7 @@ describe('gifts', () => {
     c.traits = ['materialistic'];
     c.weapon = gear('spear', 'crude');
     c.hiddenTraits = ['materialistic'];
-    expect(expectedGift(c, 'weapon', 'common')).toBe(5); // the party doesn't know yet
+    expect(expectedGift(c, 'weapon', 'spear', 'common')).toBe(5); // the party doesn't know yet
     buyGear(s, c.id, 'weapon', 'spear', 'common');
     expect(c.relationship).toBe(20 + 2 * 5);
     expect(c.hiddenTraits).toBeUndefined();

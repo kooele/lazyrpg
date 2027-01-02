@@ -1,11 +1,12 @@
-import { SKILLS } from '../data/content';
+import { SKILLS, WEAPONS, WEAPON_SKILLS } from '../data/content';
 import type { Character } from '../data/types';
-import { choiceTaken, dependentsAbove, freePoints, learnedUpgrade, rankOf, setRank, unmetNeeds } from './character';
+import { choiceTaken, dependentsAbove, fitsWeapon, freePoints, learnedUpgrade, rankOf, setRank, unmetNeeds } from './character';
 
 /**
- * Learning and unlearning skill-tree skills (the Skills page's whole-class board). Each rank costs a skill point.
- * A skill needs its level, its prerequisites (an upgrade needs the skill it replaces, at any rank) and no learned skill
- * from its pick-one choice. Unlearning keeps the tree legal: a skill can't drop below a rank a learned skill needs.
+ * Learning and unlearning skill-tree skills (the Skills page's boards). Each rank costs a skill point. A skill needs its
+ * level, the weapon that teaches it (the Weapon tab's), its prerequisites (an upgrade needs the skill it replaces, at any
+ * rank) and no learned skill from its pick-one choice. Unlearning keeps the tree legal: a skill can't drop below a rank a
+ * learned skill needs.
  */
 
 /** Why the character can't learn `id` (or its next rank) now, or null if they can. */
@@ -13,6 +14,7 @@ export function learnBlock(c: Character, id: string): string | null {
   const s = SKILLS[id];
   const rank = rankOf(c, id);
   if (rank >= s.maxRank) return s.maxRank > 1 ? `${s.name} is at its max rank.` : `${s.name} is already learned.`;
+  if (!fitsWeapon(c, id)) return `${s.name} needs a ${WEAPON_SKILLS[id].map((w) => WEAPONS[w].name).join(' or ')}.`;
   if (s.level > c.level) return `${s.name} unlocks at level ${s.level}.`;
   if (!rank) {
     const rival = choiceTaken(c, id);
@@ -61,7 +63,7 @@ export function needText(id: string, rank: number): string {
 /** A tree skill's state on the board. */
 export type NodeState =
   | 'levelLocked' // its level row isn't reached
-  | 'skillLocked' // a prerequisite isn't met
+  | 'skillLocked' // a prerequisite isn't met, or the off hand it takes is missing
   | 'notChosen' // another skill of its pick-one choice is learned
   | 'ready' // can be learned (with a point to spend) or not yet (no points), nothing else in the way
   | 'learned' // some ranks owned, more to go

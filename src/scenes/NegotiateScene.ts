@@ -13,6 +13,7 @@ import { adventurerRank } from '../game/guild';
 import { markDirty, requireState, session } from '../game/session';
 import { cityHeader } from '../ui/hud';
 import { COLORS, ScrollList, Tooltip, WIDTH, button, figure, fittedList, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
+import { className } from '../game/classes';
 import { figureKit, weaponName } from '../game/gear';
 import { greedWord } from '../game/people';
 import { wealthDemand, wealthWord } from '../game/wealth';
@@ -130,15 +131,18 @@ export class NegotiateScene extends Phaser.Scene {
     figure(this, 90, 270, 170, c.appearance, figureKit(c));
     text(this, 170, 96, c.name, { fontSize: '22px', wordWrap: { width: 140 } });
     text(this, 170, 126, `Level ${c.level} · ${adventurerRank(c.level)}-Rank`, { fontSize: '15px', color: COLORS.gold });
-    text(this, 170, 148, weaponName(c), { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 140 } });
-    text(this, 170, 170, greedWord(who.greed), { fontSize: '13px', color: COLORS.dim });
-    talentTag(this, 170, 192, c, { fontSize: 13, detail: false });
+    // (Two pieces of different quality take a second line: what's below makes room for it.)
+    const held = text(this, 170, 148, weaponName(c), { fontSize: '13px', color: COLORS.dim, wordWrap: { width: 140 } });
+    const more = held.getWrappedText().length > 1;
+    text(this, 170, more ? 181 : 170, [className(c), greedWord(who.greed)].filter(Boolean).join(' · '), { fontSize: '12px', color: COLORS.dim });
+    talentTag(this, 170, more ? 200 : 192, c, { fontSize: 13, detail: false });
     // Traits under the figure ("?" for those not shown yet), clear of the talent grades beside it.
     traitTag(this, 30, 292, c, { tip: this.tip, maxWidth: 134 });
     talentStats().forEach((k, i) => {
       const g = talentOf(c, k);
-      text(this, 170, 212 + i * 16, STAT_INFO[k].short, { fontSize: '12px', color: COLORS.dim });
-      text(this, 220, 212 + i * 16, g, { fontSize: '12px', color: COLORS.talent[g], fontStyle: 'bold' });
+      const y = more ? 219 + i * 15 : 212 + i * 16;
+      text(this, 170, y, STAT_INFO[k].short, { fontSize: '12px', color: COLORS.dim });
+      text(this, 220, y, g, { fontSize: '12px', color: COLORS.talent[g], fontStyle: 'bold' });
     });
     fittedList(this, 30, 314, c.skillIds.map((s) => SKILLS[s].name), 2, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 272 } },
       (shown, hidden) => `Skills: ${shown.join(', ')}${hidden ? ` +${hidden} More` : ''}`, 'Skills: None Yet');

@@ -8,14 +8,15 @@
 
 import { METAL, WOOD, circle, dark, light, limb, mix, n, paint, path, storybook } from './svgTools.js';
 import { FOE_W, HUMANOIDS, foeSvg } from './foeArt.js';
-import { weaponArt } from './weaponArt.js';
+import { inHands, weaponArt } from './weaponArt.js';
 
 export { HUMANOIDS };
 /** Width of a body model's canvas: 64 for people, 96 for the humanoid foes. */
 export const figureWidth = (model) => (HUMANOIDS[model] ? FOE_W : 64);
 
 // ---- body models ------------------------------------------------------------------------------
-// outfit: armor (tunic + breastplate), tunic (tunic + vest), robe (long dress + cape).
+// outfit: armor (tunic + breastplate), tunic (tunic + vest), robe (long dress + cape), mantle (the robe under a
+// trimmed mantle and stole), gambeson (a quilted jacket).
 export const MODELS = {
   m1: { female: false, skin: '#f0c8a2', hair: '#6a3f24', hairStyle: 'short', eyes: '#3d6fb8', outfit: 'armor', cloth: '#3f6fb5', accent: '#d9b44a', legs: '#4a4036', boots: '#6b4a2e' },
   m2: { female: false, skin: '#d9a77a', hair: '#1f1b1d', hairStyle: 'spiky', eyes: '#4a3020', outfit: 'tunic', cloth: '#3f8a5a', accent: '#8a5a34', legs: '#3b3b44', boots: '#5a3d28' },
@@ -33,11 +34,11 @@ export const BANDITS = {
   b3: { bandit: true, female: true, skin: '#f0c8a2', hair: '#2b2220', hairStyle: 'ponytail', headscarf: '#9a3a2e', scar: true, eyes: '#4a3020', outfit: 'leather', cloth: '#8a7a5a', leather: '#4a5a36', accent: '#8a6a3a', legs: '#3b3632', boots: '#3e2a1c' },
   b4: { bandit: true, female: true, skin: '#8a5a3c', hair: '#1c1416', hairStyle: 'hood', hood: '#4a5248', mask: '#3a3a3e', eyes: '#3a2418', outfit: 'leather', cloth: '#6a5a6e', leather: '#34303a', accent: '#8a6a3a', legs: '#33302e', boots: '#3e2a1c' },
 };
-/**
- * Weapon poses (equipment.json "art"). '' or 'unarmed' = empty fists. 'dagger' wears its hand crossbow tied to the
- * belt; 'dagger_crossbow' is the same weapon with the crossbow out and aimed (Swap to Hand Bow on, in battle).
- */
-export const ART_WEAPONS = ['sword_shield', 'mace_shield', 'greatsword', 'spear', 'bow', 'shortbow', 'staff', 'crystal', 'dagger', 'dagger_crossbow', 'twin_daggers', 'unarmed'];
+/** Every pose: what the right hand holds (equipment.json weapons' "art"; 'unarmed': a fist), and the off hand after a "+". */
+export const ART_WEAPONS = [
+  ...['sword', 'mace', 'dagger', 'unarmed'].flatMap((w) => ['', '+shield', '+dagger', '+hand_bow'].map((off) => w + off)),
+  'greatsword', 'spear', 'bow', 'staff',
+];
 
 // ---- one figure -------------------------------------------------------------------------------
 /**
@@ -75,23 +76,18 @@ export function figureSvg(id, model, weapon, scale = 1) {
   const legX = hipW * 0.5;
   const at = (u, v) => `${n(32 + u * hw)} ${n(top + v * H)}`; // head-space point
 
-  // Hand positions depend on the weapon. "r" = the figure's right hand (viewer's left).
+  // Hand positions depend on what's in them. "r" = the figure's right hand (viewer's left).
   const relaxed = (s) => [32 + s * (sW + 1.2), hipY + 0.5];
-  const shieldHands = { r: [32 - sW - 3.2, hipY - 1], l: [32 + sW + 2.5, waistY + 1] };
-  const bowHands = { r: relaxed(-1), l: [32 + sW + 4.2, waistY - 0.5] };
+  const { main, off } = inHands(weapon);
   const hands = {
-    sword_shield: shieldHands,
-    mace_shield: shieldHands,
-    greatsword: { r: [32 - sW - 2.8, waistY + 2.5], l: relaxed(1) },
-    spear: { r: [32 - sW - 2.6, waistY + 1.5], l: relaxed(1) },
-    staff: { r: [32 - sW - 2.6, waistY + 1.5], l: relaxed(1) },
-    crystal: { r: [32 - sW - 3, waistY - 0.5], l: relaxed(1) },
-    bow: bowHands,
-    shortbow: bowHands,
-    dagger: { r: [32 - sW - 3, hipY - 1], l: relaxed(1) },
-    dagger_crossbow: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 4.2, waistY - 0.5] },
-    twin_daggers: { r: [32 - sW - 3, hipY - 1], l: [32 + sW + 3, hipY - 1] },
-  }[weapon] ?? { r: relaxed(-1), l: relaxed(1) };
+    r: {
+      sword: [32 - sW - 3.2, hipY - 1], mace: [32 - sW - 3.2, hipY - 1], dagger: [32 - sW - 3, hipY - 1],
+      greatsword: [32 - sW - 2.8, waistY + 2.5], spear: [32 - sW - 2.6, waistY + 1.5], staff: [32 - sW - 2.6, waistY + 1.5],
+    }[main] ?? relaxed(-1),
+    // A bow is held out in the left.
+    l: { shield: [32 + sW + 2.5, waistY + 1], dagger: [32 + sW + 3, hipY - 1], hand_bow: [32 + sW + 4.2, waistY - 0.5] }[off]
+      ?? (main === 'bow' ? [32 + sW + 4.2, waistY - 0.5] : relaxed(1)),
+  };
 
   const back = [];
   const parts = [];
@@ -211,7 +207,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
       back.push(path(`M${at(-1.1, 0.46)} Q${at(-1.25, -0.08)} ${at(0, -0.08)} Q${at(1.25, -0.08)} ${at(1.1, 0.46)} L${at(1.15, 0.78)} L${at(-1.15, 0.78)} Z`, dark(P.hair, 0.15)));
       break;
   }
-  if (weapon === 'bow' || weapon === 'shortbow') {
+  if (main === 'bow') {
     // Quiver across the back, arrows over the right shoulder.
     back.push(`<g transform="rotate(-22 ${n(32 - sW * 0.3)} ${n(shoulderY + 6)})">
       ${limb([[32 - sW * 0.3, shoulderY - 5], [32 - sW * 0.3, shoulderY - 8.5]], 0.8, '#efe6d2')}
@@ -220,7 +216,8 @@ export function figureSvg(id, model, weapon, scale = 1) {
       <path d="M${n(32 - sW * 0.3 - 1.9)} ${n(shoulderY - 9.2)} l1 -1.6 l1 1.6 Z M${n(32 - sW * 0.3 - 0.7)} ${n(shoulderY - 9.6)} l0.9 -1.5 l0.9 1.5 Z" fill="#c25a4a"/>
       <rect x="${n(32 - sW * 0.3 - 2.6)}" y="${n(shoulderY - 5.5)}" width="5.2" height="15" rx="1.6" fill="${dark(wood, 0.15)}"/></g>`);
   }
-  if (model.outfit === 'robe') {
+  const robed = model.outfit === 'robe' || model.outfit === 'mantle';
+  if (robed) {
     back.push(path(`M${n(32 - sW + 1)} ${n(shoulderY)} L${n(32 - sW - 4)} ${n(kneeY + 3)} Q32 ${n(kneeY + 6)} ${n(32 + sW + 4)} ${n(kneeY + 3)} L${n(32 + sW - 1)} ${n(shoulderY)} Z`, dark(P.accent === P.cloth ? P.cloth : mix(P.cloth, '#203040', 0.45), 0.1)));
   }
 
@@ -286,6 +283,30 @@ export function figureSvg(id, model, weapon, scale = 1) {
     parts.push(path(`M${n(32 - 2.2)} ${n(shoulderY + 4.6)} h2.4 v2.4 h-2.4 Z`, paint('#8a8a8a')));
     belt(dark(P.leather, 0.25));
     parts.push(path(`M${n(32 + wW - 3.4)} ${n(waistY + beltH)} h3.4 v3.2 q-1.7 1.2 -3.4 0 Z`, dark(P.leather, 0.1)));
+  } else if (model.outfit === 'gambeson') {
+    // Cloth: a quilted jacket in the unit's colour, padded in diamonds, with a high collar and padded shoulders.
+    const skirtY = hipY + (kneeY - hipY) * 0.5;
+    parts.push(torso(skirtY, 1.8));
+    const seam = dark(P.cloth, 0.28);
+    const halfAt = (y) => (y < waistY ? sW - (sW - wW) * ((y - shoulderY) / (waistY - shoulderY)) : wW + (hipW + 1.8 - wW) * ((y - waistY) / (skirtY - waistY)));
+    const step = 2.9;
+    let quilt = '';
+    for (let y = shoulderY + 1.4; y < skirtY - step * 0.4; y += step) {
+      const [a, c] = [halfAt(y) - 0.9, halfAt(Math.min(skirtY, y + step)) - 0.9];
+      for (let x = -4; x < 4; x++) {
+        const [x0, x1] = [x * step, (x + 1) * step];
+        if (Math.abs(x0) <= a && Math.abs(x1) <= c) quilt += `M${n(32 + x0)} ${n(y)} L${n(32 + x1)} ${n(y + step)} `;
+        if (Math.abs(x1) <= a && Math.abs(x0) <= c) quilt += `M${n(32 + x1)} ${n(y)} L${n(32 + x0)} ${n(y + step)} `;
+      }
+    }
+    parts.push(`<path d="${quilt}" stroke="${seam}" stroke-width="0.5" fill="none" stroke-linecap="round"/>`);
+    // Fastened down the front with toggles, and bound at the hem.
+    parts.push(limb([[32, shoulderY + 1], [32, skirtY - 0.4]], 0.7, dark(P.cloth, 0.4)));
+    for (let y = shoulderY + 2.8; y < waistY - 1; y += 2.6) parts.push(limb([[32 - 1.5, y], [32 + 1.5, y]], 0.8, P.accent));
+    parts.push(`<path d="M${n(32 - hipW - 1.5)} ${n(skirtY - 0.6)} L${n(32 + hipW + 1.5)} ${n(skirtY - 0.6)}" stroke="${P.accent}" stroke-width="1" fill="none"/>`);
+    parts.push(path(`M${n(32 - hw * 0.62)} ${n(shoulderY - 1.5)} L${n(32 + hw * 0.62)} ${n(shoulderY - 1.5)} L${n(32 + hw * 0.72)} ${n(shoulderY + 1.3)} Q32 ${n(shoulderY + 2.4)} ${n(32 - hw * 0.72)} ${n(shoulderY + 1.3)} Z`, light(P.cloth, 0.18)));
+    for (const s of [-1, 1]) parts.push(path(`M${n(32 + s * (sW - 3.6))} ${n(shoulderY - 0.1)} Q${n(32 + s * (sW + 1.9))} ${n(shoulderY - 0.9)} ${n(32 + s * (sW + 1.6))} ${n(shoulderY + 4)} Q${n(32 + s * (sW - 0.8))} ${n(shoulderY + 3.4)} ${n(32 + s * (sW - 3.6))} ${n(shoulderY - 0.1)} Z`, light(P.cloth, 0.12)));
+    belt(dark(P.legs, 0.1));
   } else if (model.outfit === 'leatherArmor') {
     // Leather armor: a tunic under a stitched leather cuirass with a high collar and shoulder flaps.
     const skirtY = hipY + (kneeY - hipY) * 0.4;
@@ -361,6 +382,19 @@ export function figureSvg(id, model, weapon, scale = 1) {
     parts.push(path(`M${n(32 - sW * 0.6)} ${n(shoulderY + 0.2)} Q32 ${n(shoulderY + 4.5)} ${n(32 + sW * 0.6)} ${n(shoulderY + 0.2)} Q32 ${n(shoulderY + 2)} ${n(32 - sW * 0.6)} ${n(shoulderY + 0.2)} Z`, P.accent));
     parts.push(path(`M${n(32 - wW - 0.3)} ${n(waistY - 0.5)} L${n(32 + wW + 0.3)} ${n(waistY - 0.5)} L${n(32 + wW + 0.6)} ${n(waistY + beltH)} L${n(32 - wW - 0.6)} ${n(waistY + beltH)} Z`, P.accent));
     parts.push(path(`M33 ${n(waistY + beltH)} l1.2 ${n(b * 0.12)} l1.6 -0.6 l-1 ${n(-b * 0.11)} Z`, P.accent));
+    if (model.outfit === 'mantle') {
+      // Cloth on a mage: a stole down the front and a trimmed mantle over the shoulders.
+      const over = mix(P.cloth, '#203040', 0.4);
+      for (const s of [-1, 1]) {
+        const x = 32 + s * wW * 0.52;
+        parts.push(path(`M${n(x - 1.5)} ${n(shoulderY + 2)} L${n(x + 1.5)} ${n(shoulderY + 2)} L${n(x + 1.5 + s * 0.8)} ${n(hemY - 3)} L${n(x - 1.5 + s * 0.8)} ${n(hemY - 3)} Z`, over));
+        parts.push(limb([[x - 1.5 + s * 0.8, hemY - 3.6], [x + 1.5 + s * 0.8, hemY - 3.6]], 0.9, P.accent));
+      }
+      const low = shoulderY + (waistY - shoulderY) * 0.5;
+      parts.push(path(`M${n(32 - sW * 0.55)} ${n(shoulderY - 0.9)} Q${n(32 - sW - 2)} ${n(shoulderY - 0.5)} ${n(32 - sW - 2)} ${n(low)} Q32 ${n(low + 3.6)} ${n(32 + sW + 2)} ${n(low)} Q${n(32 + sW + 2)} ${n(shoulderY - 0.5)} ${n(32 + sW * 0.55)} ${n(shoulderY - 0.9)} Q32 ${n(shoulderY + 2.4)} ${n(32 - sW * 0.55)} ${n(shoulderY - 0.9)} Z`, over));
+      parts.push(`<path d="M${n(32 - sW - 1.8)} ${n(low - 0.5)} Q32 ${n(low + 3)} ${n(32 + sW + 1.8)} ${n(low - 0.5)}" stroke="${P.accent}" stroke-width="1" fill="none"/>`);
+      parts.push(circle(32, shoulderY + 1.9, 1.3, P.accent));
+    }
   }
 
   // ---- arms ----
@@ -372,7 +406,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
     if (model.bareArms) parts.push(limb([sh, [sh[0] + (elbow[0] - sh[0]) * 0.35, sh[1] + (elbow[1] - sh[1]) * 0.35]], armW + 0.4, P.cloth));
     const ex = elbow[0] + (hand[0] - elbow[0]) * 0.55;
     const ey = elbow[1] + (hand[1] - elbow[1]) * 0.55;
-    if (model.outfit === 'robe') {
+    if (robed) {
       parts.push(path(`M${n(ex - armW * 0.8)} ${n(ey - 1)} L${n(ex + armW * 0.8)} ${n(ey - 1)} L${n(ex + armW)} ${n(ey + 1.2)} L${n(ex - armW)} ${n(ey + 1.2)} Z`, P.accent));
     } else {
       if (model.outfit === 'mail') parts.push(limb([sh, elbow, [elbow[0] + (hand[0] - elbow[0]) * 0.3, elbow[1] + (hand[1] - elbow[1]) * 0.3]], armW + 0.3, paint('#8e959e')));
@@ -845,7 +879,7 @@ export function figureSvg(id, model, weapon, scale = 1) {
   }
 
   // ---- weapon ----
-  front.push(...weaponArt(weapon, { hands, handR, top, belt: [32 + hipW * 0.62, hipY - 1.5], skin: P.skin, accent: P.accent, crude: model.bandit }));
+  front.push(...weaponArt(weapon, { hands, handR, top, skin: P.skin, accent: P.accent, crude: model.bandit }));
 
   return storybook(64, `${id} (${weapon})`, back[0], `${back.slice(1).join('')}${parts.join('')}${hair.join('')}${front.join('')}`, face.join(''), 0, scale);
 }
@@ -1567,8 +1601,8 @@ export const HAIR_ART = {
   longStraight: 'straight', longWaves: 'wavy', curtainBangs: 'curtain', twinTails: 'twinTails', halfUp: 'halfUp',
   sideShave: 'sideShave', wavyLob: 'lob', pixieCut: 'pixie',
 };
-/** Weapons whose wielders wear a robe when they wear no armor. */
-const ROBE_WEAPONS = ['staff', 'crystal'];
+/** Weapons whose wielders wear a robe when they wear Cloth or no armor. */
+const ROBE_WEAPONS = ['staff'];
 
 /**
  * The outfit drawn for a body: its armor's outfit (equipment.json; bandits keep their ragged leather for Leather),
@@ -1576,10 +1610,12 @@ const ROBE_WEAPONS = ['staff', 'crystal'];
  * model has clothes of its own (bandits, robed models, humanoid foes).
  */
 export function outfitFor(model, armorOutfit, weapon) {
+  // Cloth: a mantled robe for mages, a quilted jacket for anyone else.
+  if (armorOutfit === 'clothArmor') return ROBE_WEAPONS.includes(inHands(weapon).main) ? 'mantle' : 'gambeson';
   if (armorOutfit && armorOutfit !== 'clothes') return armorOutfit === 'leatherArmor' && model?.outfit === 'leather' ? 'leather' : armorOutfit;
   if (model?.body) return 'own';
   if (model?.outfit && model.outfit !== 'armor' && model.outfit !== 'tunic') return model.outfit;
-  return ROBE_WEAPONS.includes(weapon) ? 'robe' : 'tunic';
+  return ROBE_WEAPONS.includes(inHands(weapon).main) ? 'robe' : 'tunic';
 }
 
 /** A body model (MODELS, BANDITS, HUMANOIDS) dressed in an outfit (see outfitFor). */
@@ -1605,7 +1641,7 @@ export function lookModel(look, clothColor, weapon, armorOutfit = '') {
     eyes: EYES_BY_HAIR[look.hairColor] ?? '#4a3020',
     outfit,
     cloth: clothColor,
-    accent: outfit === 'tunic' ? '#8a5a34' : '#d9b44a',
+    accent: outfit === 'tunic' ? '#8a5a34' : outfit === 'gambeson' ? '#d8c9a4' : '#d9b44a',
     legs: '#4a4036',
     boots: '#6b4a2e',
     face,

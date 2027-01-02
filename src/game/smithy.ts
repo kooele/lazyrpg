@@ -1,49 +1,69 @@
 // The Smithy (Outer City): Crude and Common gear on the spot, better gear to order. Every piece is made to fit one party
 // member and is theirs (gifts.ts). Orders are paid up front and worked on a few at a time (equipment.json smithy.workers);
 // each takes its quality's days of work, then waits for whoever it's for to be in the city.
-import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
+import { GEAR_DEFS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
 import type { Character, GameState, GearKind, SmithyOrder } from '../data/types';
 import { newId } from './character';
-import { gear, gearName } from './gear';
+import { gear, gearName, gearPrice, gearShare, offhandBlock } from './gear';
 import { handOver, handOverText, isGift, type HandOver } from './gifts';
 import { addItem, isAway } from './inventory';
 import { pendingUpgrade, upgradeOwn } from './wealth';
 
 /**
  * Qualities the Smithy takes orders for, cheapest first, with their price and days of work, and the rush order for it
- * (equipment.json smithy.rush: fewer days for renown on top of the price), if it takes one.
+ * (equipment.json smithy.rush: fewer days for renown on top of the price), if it takes one. `share`: the piece's share of
+ * its quality's value (see gearShare), which the renown goes by too.
  */
-export function orderOptions(): { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] {
+export function orderOptions(share = 1): { quality: string; price: number; days: number; rush?: { days: number; renown: number } }[] {
   return Object.entries(SMITHY.orderDays)
-    .map(([quality, days]) => ({ quality, price: QUALITIES[quality].value, days, ...(SMITHY.rush[quality] ? { rush: SMITHY.rush[quality] } : {}) }))
+    .map(([quality, days]) => ({
+      quality, price: Math.round(QUALITIES[quality].value * share), days,
+      ...(SMITHY.rush[quality] ? { rush: { days: SMITHY.rush[quality].days, renown: rushRenown(quality, share) } } : {}),
+    }))
     .sort((a, b) => a.price - b.price);
 }
 
-/** Qualities the Smithy sells on the spot (smithy.buyQualities), cheapest first, with their price. */
-export function buyOptions(): { quality: string; price: number }[] {
-  return SMITHY.buyQualities.map((quality) => ({ quality, price: QUALITIES[quality].value })).sort((a, b) => a.price - b.price);
-}
+/** The renown a rush order costs for a piece of this quality and share of its value. */
+const rushRenown = (quality: string, share: number) => Math.round(SMITHY.rush[quality].renown * share);
 
-/** The price of a piece bought on the spot at `quality` (its quality's value). */
-export const buyPrice = (quality: string) => QUALITIES[quality]?.value ?? 0;
+/** The renown it costs to rush an order already in the queue. */
+export const rushCost = (o: Pick<SmithyOrder, 'kind' | 'type' | 'quality'>) => (SMITHY.rush[o.quality] ? rushRenown(o.quality, gearShare(o.kind, o.type)) : 0);
+
+/** Qualities the Smithy sells on the spot (smithy.buyQualities), cheapest first, with their price (for a piece with this share of its quality's value). */
+export function buyOptions(share = 1): { quality: string; price: number }[] {
+  return SMITHY.buyQualities.map((quality) => ({ quality, price: Math.round(QUALITIES[quality].value * share) })).sort((a, b) => a.price - b.price);
+}
 
 /** The best quality sold on the spot (for showing a piece's stats in the catalog). */
 export const bestBuyQuality = () => buyOptions().at(-1)!.quality;
 
 const known = (kind: GearKind, type: string) => {
-  const def = kind === 'weapon' ? WEAPONS[type] : ARMORS[type];
+  const def = GEAR_DEFS[kind][type];
   return !!def && !def.builtIn;
 };
 
+/** Kinds of gear in a sentence. */
+const KIND_WORDS: Record<GearKind, { name: string; one: string }> = {
+  weapon: { name: 'weapon', one: 'a weapon' }, offhand: { name: 'off hand', one: 'an off hand' }, armor: { name: 'armor', one: 'armor' },
+};
+
 /**
- * Why the Smithy can't make a piece of `kind` for `c` now (null if it can). On the spot (not `order`) it has to be fitted to
- * them there; one order of a kind at a time each (the main character can have several made: they keep them all).
+ * Why the Smithy can't make a piece for `c` now (null if it can). On the spot (not `order`) it has to be fitted to them
+ * there; one order of a kind at a time each (the main character can have several made: they keep them all). An off hand
+ * needs a free hand beside the weapon they have (an order: beside the one on order for them, if any), and a member whose off
+ * hand is on order can't be given a weapon that takes both hands.
  */
-export function fitBlock(state: GameState, c: Character, kind: GearKind, order: boolean): string | null {
+export function fitBlock(state: GameState, c: Character, kind: GearKind, type: string, order: boolean): string | null {
   if (!state.party.includes(c)) return `${c.name} isn't in the party.`;
-  if (pendingUpgrade(state, c)?.kind === kind) return `${c.name} is having their own ${kind} made here with their own money: wait until it's done.`;
+  const coming = order ? state.smithyOrders.filter((o) => o.for === c.id && o.kind === 'weapon').at(-1) : undefined;
+  const full = kind === 'offhand' ? offhandBlock({ weapon: coming ?? c.weapon }) : null;
+  if (full) return full;
+  if (isGift(c) && kind === 'weapon' && WEAPONS[type]?.hands === 2 && state.smithyOrders.some((o) => (o.for ?? o.owner) === c.id && o.kind === 'offhand')) {
+    return `The ${WEAPONS[type].name} takes both hands, and ${c.name} has an off hand on order.`;
+  }
+  if (pendingUpgrade(state, c)?.kind === kind) return `${c.name} is having their own ${KIND_WORDS[kind].name} made here with their own money: wait until it's done.`;
   if (!order && isAway(state, c)) return `${c.name} is out on the road: gear bought on the spot is fitted here. Orders can be made for them.`;
-  if (order && isGift(c) && state.smithyOrders.some((o) => o.for === c.id && o.kind === kind)) return `${c.name} already has ${kind === 'armor' ? 'armor' : 'a weapon'} on order.`;
+  if (order && isGift(c) && state.smithyOrders.some((o) => o.for === c.id && o.kind === kind)) return `${c.name} already has ${KIND_WORDS[kind].one} on order.`;
   return null;
 }
 
@@ -56,9 +76,9 @@ export function buyGear(state: GameState, memberId: string, kind: GearKind, type
   if (!c) return 'No such party member.';
   if (!known(kind, type)) return 'The Smithy doesn\'t make that.';
   if (!SMITHY.buyQualities.includes(quality)) return `The Smithy doesn't sell ${QUALITIES[quality]?.name ?? quality} gear on the spot.`;
-  const block = fitBlock(state, c, kind, false);
+  const block = fitBlock(state, c, kind, type, false);
   if (block) return block;
-  const price = buyPrice(quality);
+  const price = gearPrice(kind, type, quality);
   if (state.gold < price) return `Not enough gold (${price} needed).`;
   state.gold -= price;
   const r = handOver(state, c, kind, gear(type, quality));
@@ -76,10 +96,10 @@ export function orderGear(state: GameState, memberId: string, kind: GearKind, ty
   const c = state.party.find((m) => m.id === memberId);
   if (!c) return 'No such party member.';
   if (!known(kind, type)) return 'The Smithy doesn\'t make that.';
-  const opt = orderOptions().find((o) => o.quality === quality);
+  const opt = orderOptions(gearShare(kind, type)).find((o) => o.quality === quality);
   if (!opt) return `The Smithy doesn't take orders for ${QUALITIES[quality]?.name ?? quality} gear.`;
   if (rush && !opt.rush) return `The Smithy doesn't rush ${QUALITIES[quality].name} gear.`;
-  const block = fitBlock(state, c, kind, true);
+  const block = fitBlock(state, c, kind, type, true);
   if (block) return block;
   if (state.gold < opt.price) return `Not enough gold (${opt.price} needed).`;
   if (rush && state.renown < opt.rush!.renown) return `Not enough renown (${opt.rush!.renown} needed).`;
@@ -108,7 +128,7 @@ export function rushBlock(state: GameState, id: string): string | null {
   if (isReady(o)) return 'That order is finished.';
   const r = SMITHY.rush[o.quality];
   if (!r) return `The Smithy doesn't rush ${QUALITIES[o.quality]?.name ?? o.quality} gear.`;
-  if (state.renown < r.renown) return `Not enough renown (${r.renown} needed).`;
+  if (state.renown < rushCost(o)) return `Not enough renown (${rushCost(o)} needed).`;
   return null;
 }
 
@@ -120,9 +140,9 @@ export function rushOrder(state: GameState, id: string): string | null {
   const err = rushBlock(state, id);
   if (err) return err;
   const o = state.smithyOrders.find((x) => x.id === id)!;
-  const r = SMITHY.rush[o.quality];
-  state.renown -= r.renown;
-  o.rush = r.renown;
+  const renown = rushCost(o);
+  state.renown -= renown;
+  o.rush = renown;
   state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
   state.smithyOrders.splice(rushOrders(state), 0, o);
   return null;
@@ -178,13 +198,15 @@ export function orderFor(state: GameState, o: SmithyOrder): string {
 
 /**
  * Hand over the finished orders whose owner is in the city: they wear them (see handOver). One for someone out on the road
- * waits here; what the party ordered for someone who has since left goes to the stash, to sell. Returns messages.
+ * waits here, and so does an off hand until they have a hand for it (the main character's goes to the stash); what the party ordered for someone who has since left goes to the stash, to sell. Returns messages.
  */
 export function collectGear(state: GameState): string[] {
   const out: string[] = [];
   for (const o of state.smithyOrders.filter(isReady)) {
     const c = state.party.find((m) => m.id === (o.owner ?? o.for));
     if (c && isAway(state, c)) continue;
+    const full = c && o.kind === 'offhand' ? offhandBlock(c) : null;
+    if (c && full && isGift(c)) continue;
     state.smithyOrders = state.smithyOrders.filter((x) => x !== o);
     const name = gearName(o, o.kind);
     if (o.owner) {
@@ -192,6 +214,9 @@ export function collectGear(state: GameState): string[] {
       if (!theirs) continue; // They've left the guild: the Smithy keeps it.
       upgradeOwn(theirs, o.kind, o.type, o.quality);
       if (c) out.push(`The Smithy finished ${c.name}'s ${name}.`);
+    } else if (c && full) {
+      addItem(state, o.kind, gear(o.type, o.quality), c.id);
+      out.push(`The Smithy finished your ${name}. ${full} It's in the stash.`);
     } else if (c) {
       const text = handOverText(c, handOver(state, c, o.kind, gear(o.type, o.quality)));
       out.push(`The Smithy finished ${isGift(c) ? `${c.name}'s` : 'your'} ${name}.${text ? ` ${text}` : ''}`);

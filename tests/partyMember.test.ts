@@ -13,12 +13,12 @@ import {
 import { simulateGuildDay } from '../src/game/guild';
 import { parseSave, serializeSave } from '../src/game/save';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 /** A contract member at a level, greed and relationship. */
 function member(s: GameState, level = 5, greed = 1, relationship = 50): Character & { contract: Extract<Character['contract'], { type: 'contract' }> } {
   const a = s.guild.pool[0];
-  a.character.level = level;
+  Object.assign(a.character, { level, skillIds: [], skillRanks: undefined, passiveIds: undefined, body: undefined });
   a.character.talents = undefined;
   const c = joinParty(s, a, memberContract({ basePay: 70, lootPct: 10, termWeeks: 4 }, s.day, greed));
   c.relationship = relationship;

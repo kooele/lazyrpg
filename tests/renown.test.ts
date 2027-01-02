@@ -30,7 +30,7 @@ import {
 import { talentStats } from '../src/game/talent';
 import { returnHome } from '../src/game/travel';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 /** Talents with the first `s` growing stats at S and the rest at D. */
 function grades(s: number): Talents {
@@ -40,23 +40,24 @@ function grades(s: number): Talents {
 }
 
 describe('custom recruits', () => {
-  it('cost n^2 renown for the nth step up from D: SSSDDD 650, SSSSSS 4900; a day of searching per 100 renown', () => {
-    expect(talentStats()).toHaveLength(6);
-    expect(Object.values(startingTalents())).toEqual(['D', 'D', 'D', 'D', 'D', 'D']);
+  it('cost n^2 renown for the nth step up from D: SSDD 204, SSSD 650, SSSS 1496; a day of searching per 100 renown', () => {
+    expect(talentStats()).toHaveLength(4);
+    expect(Object.values(startingTalents())).toEqual(['D', 'D', 'D', 'D']);
     expect(stepsCost(1)).toBe(1);
     expect(stepsCost(2)).toBe(5);
     expect(scoutCost({ talents: startingTalents() })).toBe(0);
+    expect(scoutCost({ talents: grades(2) })).toBe(204);
     expect(scoutCost({ talents: grades(3) })).toBe(650);
-    expect(scoutCost({ talents: grades(6) })).toBe(4900);
+    expect(scoutCost({ talents: grades(4) })).toBe(1496);
     expect(scoutCost({ talents: { ...startingTalents(), health: 'C' } })).toBe(1);
     expect(scoutDays(0)).toBe(1);
     expect(scoutDays(650)).toBe(7);
-    expect(scoutDays(4900)).toBe(49);
+    expect(scoutDays(1496)).toBe(15);
   });
 
   it('the renown is paid up front; the recruit joins as a level-1 Party Member when found', () => {
     const s = start();
-    const c = createCharacter('Wanted Hero', '#aa3333', 'longbow', undefined, grades(3));
+    const c = createCharacter('Wanted Hero', '#aa3333', 'bow', undefined, grades(3));
     c.level = 7;
     expect(commissionBlock(s, c)).toMatch(/Not enough renown/);
     s.renown = 700;
@@ -114,6 +115,7 @@ describe('sponsors', () => {
       const t = S.tiers.find((x) => x.minRenown === d.minRenown)!;
       expect(e.titles).toContain(d.title);
       expect(e.fromRenown).toBeLessThanOrEqual(d.minRenown);
+      expect(e.toRenown).toBeGreaterThanOrEqual(d.minRenown);
       expect(d.gold).toBeGreaterThanOrEqual(Math.floor(e.gold * t.scale * (1 - S.goldSpread)));
       expect(d.gold).toBeLessThanOrEqual(Math.ceil(e.gold * t.scale * (1 + S.goldSpread)));
     }
@@ -465,21 +467,10 @@ describe('what special quests are worth', () => {
     }
   });
 
-  it('a hunt posted while they still paid gold keeps its terms', () => {
+  it('a save keeps what they are worth', () => {
     const s = start();
-    const old = JSON.parse(serializeSave(s));
-    old.specialQuests = [{ ...makeSpecialQuest(1, makeRng(2), 'treasure'), reward: 300, worth: undefined }];
-    const r = parseSave(JSON.stringify(old));
-    if (!r.ok) throw new Error(r.error);
-    const [q] = r.state.specialQuests;
-    expect([q.reward, q.worth]).toEqual([300, undefined]);
-    r.state.quest = { ...q, days: 1 };
-    const { gold } = r.state;
-    resolveQuest(r.state, 'victory', makeRng(1), [], [], { killed: [], total: 1 }, 3, 1);
-    expect(r.state.gold).toBe(gold + 300);
-    // And today's come back as they are.
-    const now = parseSave(serializeSave(s));
-    expect(now.ok && now.state.specialQuests).toEqual(s.specialQuests);
+    const r = parseSave(serializeSave(s));
+    expect(r.ok && r.state.specialQuests).toEqual(s.specialQuests);
   });
 });
 
@@ -490,12 +481,12 @@ describe('Treasure Hunts', () => {
     const o = OBJECTIVES.treasure;
     expect(treasureNeeded()).toBe(Math.round(T.chests * GUILD.questTypes.fullAt.treasure));
     const full = o.haul!(q, 1, 'victory', makeRng(1));
-    expect(full.filter((i) => i.kind === 'junk')).toHaveLength(T.chests);
-    expect(full.filter((i) => i.kind === 'junk').every((i) => itemValue(i) === chestValue(q))).toBe(true);
+    expect(full.filter((i) => i.kind === 'valuable')).toHaveLength(T.chests);
+    expect(full.filter((i) => i.kind === 'valuable').every((i) => itemValue(i) === chestValue(q))).toBe(true);
     // The prize is an essence: XP for a member, or gold.
-    const prize = full.filter((i) => i.kind !== 'junk');
+    const prize = full.filter((i) => i.kind !== 'valuable');
     const value = Math.round(q.worth! * T.relicShare);
-    expect(prize.map((i) => [i.kind, itemValue(i), itemXp(i)])).toEqual([['crystal', value, 2 * value]]);
+    expect(prize.map((i) => [i.kind, itemValue(i), itemXp(i)])).toEqual([['essence', value, 2 * value]]);
     // Which one goes by the hunt's danger.
     const tier = T.relics.filter((x) => x.skulls <= questDifficulty(q)).at(-1)!;
     expect(tier.names.map((x) => x.name)).toContain(itemName(prize[0]));
@@ -511,7 +502,7 @@ describe('Treasure Hunts', () => {
     const lines = resolveQuest(s, 'victory', makeRng(2), [], [], { killed: [], total: 2 }, 4, 1);
     expect(lines.join(' ')).toMatch(/Found: .*valuables worth/);
     expect(lines.join(' ')).toMatch(/The relic: .* \(an essence: \d+ XP for a member in Equipment, or \d+ gold at the Marketplace\)/);
-    expect(s.inventory.filter((i) => i.kind === 'crystal')).toHaveLength(1);
+    expect(s.inventory.filter((i) => i.kind === 'essence')).toHaveLength(1);
   });
 });
 
@@ -673,7 +664,7 @@ describe('saving', () => {
   it("keeps the search, the sponsor, the Hunter's Guild's offers and the showmatch record", () => {
     const s = start();
     s.renown = 5000;
-    commissionRecruit(s, createCharacter('Saved', '#123456', 'longbow', undefined, grades(2)) as Character);
+    commissionRecruit(s, createCharacter('Saved', '#123456', 'bow', undefined, grades(2)) as Character);
     signSponsor(s, sponsorsOf(s)[0].id);
     s.showmatch = { last: { [s.guild.rivals[0].id]: 1 }, won: 2, lost: 1 };
     s.sponsorFreeDay = 4;
@@ -693,22 +684,9 @@ describe('saving', () => {
     const r2 = parseSave(JSON.stringify(raw));
     if (!r2.ok) throw new Error(r2.error);
     expect(r2.state.sponsor).toBeUndefined();
-    // A contract without its terms is dropped.
-    const noTerms = JSON.parse(serializeSave(s));
-    delete noTerms.sponsor.pay;
-    const r6 = parseSave(JSON.stringify(noTerms));
-    if (!r6.ok) throw new Error(r6.error);
-    expect(r6.state.sponsor).toBeUndefined();
-    // A save from before sponsors were rolled gets its own, the same each time it loads.
-    delete raw.sponsors;
-    const r3 = parseSave(JSON.stringify(raw));
-    const r4 = parseSave(JSON.stringify(raw));
-    if (!r3.ok || !r4.ok) throw new Error('should load');
-    expect(r3.state.sponsors).toHaveLength(GUILD.sponsors.tiers.length);
-    expect(r4.state.sponsors).toEqual(r3.state.sponsors);
     // Hand edits are checked.
     raw.sponsors = [{ ...s.sponsors[0], pays: 'bribes' }];
-    const r5 = parseSave(JSON.stringify(raw));
-    expect(r5.ok ? '' : r5.error).toMatch(/sponsors\[0\]\.pays must be one of/);
+    const r3 = parseSave(JSON.stringify(raw));
+    expect(r3.ok ? '' : r3.error).toMatch(/sponsors\[0\]\.pays must be one of/);
   });
 });

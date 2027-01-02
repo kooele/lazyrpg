@@ -3,7 +3,8 @@
 //   - Everywhere, the party fights together: focus fire, healers last, no way out for whoever could run (tactics.ts).
 //   - Subjugation, Bounty Hunt and Assault: an escape earns less than a kill (half, or nothing), so anyone who can hit an enemy that's running hits it, and
 //     a member not engaged goes to cut the nearest runner off from its way out (chaseRunners).
-//   - Explore: while no foe it knows of is within ENGAGE tiles, each member walks toward the nearest unexplored tile;
+//   - Subjugation and Bounty Hunt: while it knows of no enemy, the party looks for them where it hasn't been yet (search).
+//   - Explore: while no foe it knows of is within ENGAGE tiles, each member goes where there's most to map and maps it (chart);
 //     otherwise it fights. Collect Resources: the same, but together: all go for one item after another, and a foe near
 //     anyone is everyone's fight. Once every enemy is gone the rest is free (the game lets
 //     the party stay and finish), so the quest counts as done.
@@ -15,13 +16,16 @@
 //     empty moves to the village tile nearest it instead) and the others fight wherever it's best.
 // The battle's score is the quest's payout share (completion against fullAt) less HEALTH_WEIGHT x the Health lost.
 import type { QuestType } from '../../src/data/types';
-import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, preferredSwap, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
+import { aiActions, bestAction, bestActionOn, bestFreeAction, escapeField, planTurn, preferredMode, runAiTurn, shouldDisengage, takeStep, threatAt, wantsToFlee, watchesForOverwatch } from '../../src/game/ai';
 import { Battle, deploymentTiles, generateMix, isCalm, makeUnit, type Unit } from '../../src/game/battle';
 import { makeRng } from '../../src/game/character';
-import { MOVEMENT_PER_TILE, SIDES, dist, hasLineOfSight, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
+import { MOVEMENT_PER_TILE, SIDES, dist, key, passable, tileOf, walkField, type Point } from '../../src/game/grid';
 import { OBJECTIVES, applyFoeTraits, payoutShare, questMap } from '../../src/game/objective';
 import { actingOrder, partyTactics } from './tactics';
-import { HEALTH_WEIGHT, ROUND_CAP, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
+import { HEALTH_WEIGHT, buildParty, type PartySpec, type QuestSpec, type RunResult } from './sim';
+
+/** Rounds after which a quest is called off (more than a plain battle's: the maps are big, and a raid comes in waves). */
+const QUEST_ROUND_CAP = 80;
 
 /** A member with a known foe this close (tiles) fights instead of going for the objective. */
 const ENGAGE = 7;
@@ -29,9 +33,9 @@ const ENGAGE = 7;
 /** Walking distance (tiles of grass, ignoring units) from every passable tile to the nearest goal. */
 const fieldTo = (b: Battle, goals: Iterable<string>) => walkField(b.map, [...goals].map(tileOf));
 
-/** Move toward the nearest goal as far as this turn allows (the reachable tile nearest a goal). */
+/** Move toward the nearest goal as far as a move allows (the reachable tile nearest a goal), or a Dash once it has moved. */
 function stepToward(b: Battle, u: Unit, field: Map<string, number>): void {
-  if (!b.canMove(u)) return;
+  if (!b.walkCost(u)) return;
   let best: Point | null = null;
   let bd = field.get(key(u.x, u.y)) ?? Infinity;
   for (const [k, info] of b.reachable(u)) {
@@ -44,7 +48,7 @@ function stepToward(b: Battle, u: Unit, field: Map<string, number>): void {
       best = { x, y };
     }
   }
-  if (best) b.move(u, best);
+  if (best) (b.canMove(u) ? b.move(u, best) : b.dash(u, best));
 }
 
 /** Act after an objective move: whatever is worth doing from there, else wait. */
@@ -111,6 +115,9 @@ function chaseRunners(b: Battle, u: Unit): boolean {
   return true;
 }
 
+/** Is an enemy it knows of running? (Asked first: planning a whole turn to see who it goes for is slow, and mostly nobody is.) */
+const someoneRuns = (b: Battle, u: Unit): boolean => b.knownFoes(u).some((f) => f.foe.alive && wantsToFlee(b, f.foe));
+
 /** Does its own plan (with the party's tactics, which weigh closing in on it) already go for an enemy that's running? */
 function goesForRunner(b: Battle, u: Unit): boolean {
   const plan = planTurn(b, u);
@@ -144,6 +151,53 @@ function odds(b: Battle): number {
   return (left(party) / lost('player')) / (left(foes) / lost('enemy'));
 }
 
+/** Of `tiles`, the one Map Area would add most to the map from (of equals, the first), and how many tiles. */
+function mostToMap(b: Battle, u: Unit, tiles: Point[]): { t: Point; n: number } | null {
+  let best: { t: Point; n: number } | null = null;
+  for (const t of tiles) {
+    const n = b.asIfAt(u, t, () => b.newToMap(u).length);
+    if (n && (!best || n > best.n)) best = { t, n };
+  }
+  return best;
+}
+
+/** As much as Map Area usually adds on new ground: worth a turn. */
+const GOOD_MAP = 45;
+/** With less than that in reach, it still maps this much rather than walk on. */
+const SOME_MAP = 15;
+
+/**
+ * Explore, with nobody near: `u` moves where there's most to map and maps it. If that's little, it goes on (a Dash too) to
+ * where there's more, if a double move gets it there, or else toward the nearest ground that isn't mapped.
+ */
+function chart(b: Battle, u: Unit): void {
+  const free = (ks: Iterable<string>) => [...ks].map(tileOf).filter((p) => !b.unitAt(p.x, p.y) || (p.x === u.x && p.y === u.y));
+  const reach = b.reachable(u);
+  const here = b.canMove(u) ? free([...reach].filter(([, i]) => !i.hazards).map(([k]) => k)) : [{ x: u.x, y: u.y }];
+  const needed = Math.ceil(b.mappable.size * OBJECTIVES.explore.fullAt) - b.mapped.size;
+  const best = mostToMap(b, u, here);
+  const use = () => {
+    if (best!.t.x !== u.x || best!.t.y !== u.y) b.move(u, best!.t);
+    if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+  };
+  if (best && best.n >= Math.min(GOOD_MAP, needed)) return use();
+  const far = b.dashReach(u, reach);
+  const there = mostToMap(b, u, free(far.keys()));
+  if (there && there.n > Math.max(GOOD_MAP / 2, 1.5 * (best?.n ?? 0))) {
+    const { via } = far.get(key(there.t.x, there.t.y))!;
+    if (via) b.move(u, via);
+    if (u.alive && !b.outcome() && b.canDash(u) && b.reachable(u).has(key(there.t.x, there.t.y))) b.dash(u, there.t);
+    return;
+  }
+  if (best && best.n >= SOME_MAP) return use();
+  for (let i = 0; i < 2 && u.alive && !b.outcome() && b.walkCost(u); i++) {
+    if (i && foeNear(b, u)) break;
+    stepToward(b, u, fieldTo(b, [...b.mappable].filter((k) => !b.mapped.has(k))));
+  }
+  // (Right on it, and hardly anything left anywhere.)
+  if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+}
+
 /** Pulling out of a Collect, Treasure Hunt or Explore: does `u` take the turn for that? False if it has to fight on. */
 function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
   if (u.engagedWith) {
@@ -168,7 +222,10 @@ function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
   const safe = tiles.filter((t) => danger.get(key(t.x, t.y))! < u.hp);
   const go = (t: Point) => {
     if (t.x !== u.x || t.y !== u.y) b.move(u, t, true);
-    if (u.alive && !b.outcome() && !(b.canExitAt(u) && !anythingEasy() && leave())) act(b, u);
+    if (!u.alive || b.outcome() || (b.canExitAt(u) && !anythingEasy() && leave())) return true;
+    // On its way out with nobody to strike from here: it runs.
+    if (b.canDash(u) && !bestAction(b, u)) stepToward(b, u, escapeField(b, u));
+    if (u.alive && !b.outcome()) act(b, u);
     return true;
   };
   const anythingEasy = () => !done && type !== 'explore' && easyItem(b, u) !== null;
@@ -181,12 +238,14 @@ function withdraw(b: Battle, u: Unit, type: QuestType, done: boolean): boolean {
       if (step && (step.x !== u.x || step.y !== u.y)) return go(step);
     }
   } else if (!done) {
-    // What it would see for the first time from each tile.
-    const unseen = [...b.explorable].filter((k) => !b.explored.has(k)).map(at);
-    const r = b.stat(u, 'vision');
-    const news = (t: Point) => unseen.filter((p) => dist(p, t) <= r + 1e-9 && hasLineOfSight(b.map, t, p)).length;
-    const best = safe.map((t) => ({ t, n: news(t) })).reduce<{ t: Point; n: number } | null>((x, y) => (!x || y.n > x.n ? y : x), null);
-    if (best && best.n >= NEW_GROUND * b.explorable.size) return go(best.t);
+    // Ground it could still map on the way, from a tile it's safe on.
+    const best = mostToMap(b, u, safe);
+    if (best && best.n >= NEW_GROUND * b.mappable.size) {
+      if (best.t.x !== u.x || best.t.y !== u.y) b.move(u, best.t, true);
+      if (u.alive && !b.outcome() && b.canUseSkill(u, 'map_area')) b.perform(u, 'map_area', u);
+      if (u.alive && !b.outcome()) act(b, u);
+      return true;
+    }
   }
   // Nothing easy left: out by the edge furthest from trouble, a hit worth 10% of its Health for a tile of walking.
   const out = escapeField(b, u);
@@ -214,6 +273,30 @@ function nearestItem(b: Battle): string[] {
   return items.length ? [items.reduce((p, q) => (far(q) < far(p) ? q : p))] : [];
 }
 
+/** The tiles the party has seen so far. */
+const scouted = new WeakMap<Battle, Set<string>>();
+
+/** With no enemy it knows of, a party hunting them (Subjugation, Bounty Hunt) looks where it hasn't been: does `u`? */
+function search(b: Battle, u: Unit): boolean {
+  const seen = scouted.get(b) ?? new Set<string>();
+  scouted.set(b, seen);
+  const look = () => b.visibleTiles('player').forEach((k) => seen.add(k));
+  look();
+  const go = () => {
+    const rest: string[] = [];
+    for (let y = 0; y < b.map.height; y++) for (let x = 0; x < b.map.width; x++) if (passable(b.map, x, y) && !seen.has(key(x, y))) rest.push(key(x, y));
+    // (All of it seen, and they've moved on since: round again.)
+    if (!rest.length) seen.clear();
+    else stepToward(b, u, fieldTo(b, rest));
+    look();
+  };
+  if (b.knownFoes(u).length || u.engagedWith) return false;
+  go();
+  if (u.alive && !b.outcome() && !b.knownFoes(u).length && b.canDash(u)) go();
+  act(b, u);
+  return true;
+}
+
 /** One party member's turn on a quest of `type`. */
 function partyTurn(b: Battle, u: Unit, type: QuestType): void {
   if (type === 'collect' || type === 'treasure' || type === 'explore') {
@@ -228,10 +311,19 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     // Gathering, the party stays together: a foe near anyone is everyone's, and all make for the item nearest their middle.
     const gathers = type !== 'explore';
     if (gathers ? !b.living('player').some((m) => foeNear(b, m)) : !foeNear(b, u)) {
-      const goals = gathers ? nearestItem(b) : [...b.explorable].filter((k) => !b.explored.has(k));
-      const field = fieldTo(b, goals);
+      if (!gathers) {
+        chart(b, u);
+        act(b, u);
+        return;
+      }
+      const field = fieldTo(b, nearestItem(b));
       if (field.size) {
         stepToward(b, u, field);
+        // Still nobody near: it keeps going (toward the next item, if it picked this one up).
+        if (u.alive && !b.outcome() && b.canDash(u) && !b.living('player').some((m) => foeNear(b, m))) {
+          const on = nearestItem(b);
+          if (on.length) stepToward(b, u, fieldTo(b, on));
+        }
         act(b, u);
         return;
       }
@@ -247,8 +339,6 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     if (!u.alive) return;
     const mode = preferredMode(b, u);
     if (mode !== null) b.setWeaponMode(u, mode);
-    const swap = preferredSwap(b, u);
-    if (swap) b.perform(u, swap, u);
     const plan = planTurn(b, u);
     if (b.canMove(u)) {
       let to: Point = plan.moveTo;
@@ -277,8 +367,9 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
     act(b, u);
     return;
   }
+  if ((type === 'subjugation' || type === 'bounty') && search(b, u)) return;
   // Whoever gets away is worth less than a kill in these.
-  if ((type === 'subjugation' || type === 'assault' || type === 'bounty') && !goesForRunner(b, u) && chaseRunners(b, u)) return;
+  if ((type === 'subjugation' || type === 'assault' || type === 'bounty') && someoneRuns(b, u) && !goesForRunner(b, u) && chaseRunners(b, u)) return;
   runAiTurn(b, u);
 }
 
@@ -313,7 +404,7 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   });
   const b = new Battle(map, units, rng, undefined, setup.options);
   const tactics = partyTactics(b);
-  while (!b.outcome() && b.round <= ROUND_CAP) {
+  while (!b.outcome() && b.round <= QUEST_ROUND_CAP) {
     for (const u of actingOrder(b, b.readyUnits())) {
       if (!u.alive || b.outcome()) continue;
       if (u.team === 'player') {
@@ -331,7 +422,7 @@ export function runQuestBattle(party: PartySpec, quest: QuestSpec & { type: Ques
   const completion = finishes ? 1 : obj.finalCompletion?.(b, outcome) ?? obj.completion(b);
   const share = payoutShare(quest.type, completion);
   const mine = b.units.filter((u) => u.team === 'player');
-  const theirs = b.units.filter((u) => u.team === 'enemy');
+  const theirs = [...b.units, ...b.waiting].filter((u) => u.team === 'enemy');
   const total = mine.reduce((s, u) => s + u.stats.health, 0);
   // Whoever left the map got away with what they had.
   const standing = (u: Unit) => u.alive || !!u.exited;

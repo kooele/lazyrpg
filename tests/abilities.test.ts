@@ -6,7 +6,7 @@ import { SKILLS, STATUSES, hasTag } from '../src/data/content';
 import { ENEMIES } from '../src/data/enemies';
 import { STAT_CONFIG } from '../src/data/stats';
 import type { Character } from '../src/data/types';
-import { aiTurn, bonusMoveTile, runAiTurn, takeStep, threatAt, wantsToFlee } from '../src/game/ai';
+import { aiActions, aiTurn, bonusMoveTile, runAiTurn, takeStep, threatAt, wantsToFlee } from '../src/game/ai';
 import { Battle, makeEnemy, makeUnit, type BattleEvent, type Unit } from '../src/game/battle';
 import { createCharacter, makeRng } from '../src/game/character';
 import { gear } from '../src/game/gear';
@@ -16,7 +16,7 @@ const NO_FOG = { ...STAT_CONFIG, vision: { enabled: false } };
 const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
 
 function hero(name = 'H'): Character {
-  const c = createCharacter(name, '#3d7be0', 'sword_shield', undefined, undefined, '');
+  const c = createCharacter(name, '#3d7be0', 'sword', undefined, undefined, '');
   c.morale = 100;
   return c;
 }
@@ -86,14 +86,15 @@ describe('drain, pull and summons', () => {
     expect(hs[0]).toMatchObject({ x: 5, y: 4 });
   });
 
-  it('Spawn Brood hatches two Giant Spiders next to her, once a battle', () => {
+  it('Spawn Brood hatches two Giant Spiders next to her, for most of her mana', () => {
     const { battle, fs } = fight([{ x: 9, y: 4 }], [{ type: 'spider_broodmother', at: { x: 3, y: 4 } }]);
     const ev = battle.perform(fs[0], 'spawn_brood', fs[0]);
     const spawned = battle.living('enemy').filter((u) => u !== fs[0]);
     expect(ev.filter((e) => e.type === 'summon')).toHaveLength(2);
     expect(spawned.map((u) => u.character.enemyType)).toEqual(['giant_spider', 'giant_spider']);
     expect(spawned.every((u) => Math.abs(u.x - 3) <= 1 && Math.abs(u.y - 4) <= 1 && u.acted)).toBe(true);
-    expect(battle.usesLeft(fs[0], 'spawn_brood')).toBe(0);
+    expect(fs[0].mp).toBe(fs[0].stats.mana - SKILLS.spawn_brood.mana);
+    expect(battle.canUseSkill(fs[0], 'spawn_brood')).toBe(false); // not enough for another
   });
 
   it('Raise Dead brings skeletons up where the fallen lie, each body once', () => {
@@ -226,7 +227,7 @@ describe('passives', () => {
   });
 
   it('Challenge: a taunted hero must attack the knight while it can reach it', () => {
-    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'knight', at: { x: 4, y: 4 } }, { type: 'thug', at: { x: 6, y: 4 } }]);
+    const { battle, hs, fs } = fight([{ x: 5, y: 4 }], [{ type: 'black_knight', at: { x: 4, y: 4 } }, { type: 'thug', at: { x: 6, y: 4 } }]);
     battle.perform(fs[0], 'challenge', { x: 5, y: 4 });
     expect(battle.taunter(hs[0])).toBe(fs[0]);
     battle.endPhase();
@@ -286,7 +287,7 @@ describe('passives', () => {
 
   it('Set Spear strikes the first enemy to come at the spearman and throws it back', () => {
     for (let seed = 0; seed < 30; seed++) {
-      const c = makeEnemy('mercenary', 8, makeRng(seed));
+      const c = makeEnemy('renegade', 8, makeRng(seed));
       if (c.weapon?.type !== 'spear') continue;
       const merc = makeUnit(c, 'enemy', { x: 3, y: 4 });
       const h = makeUnit(hero(), 'player', { x: 8, y: 4 });
@@ -317,7 +318,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     return { battle, h, g };
   };
 
-  it('goes to a tile in reach where it is safest, once its last AP is spent', () => {
+  it('goes to a tile in reach where it is safest, once it has attacked', () => {
     const { battle, h, g } = goblinAt('spear', { x: 4, y: 4 });
     expect(bonusMoveTile(battle, g)).toBeNull(); // no free move before the attack
     battle.perform(g, 'basic_attack', h);
@@ -342,7 +343,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     battle.perform(g, 'basic_attack', h);
     expect(battle.canMove(g)).toBe(true);
     expect(bonusMoveTile(battle, g)).toBeNull();
-    const far = goblinAt('shortbow', { x: 9, y: 4 });
+    const far = goblinAt('bow', { x: 9, y: 4 });
     Object.assign(far.g, { bonusMove: true, bonusMoveShare: 0.5 });
     expect(threatAt(far.battle, far.g, far.g)).toBe(0);
     expect(bonusMoveTile(far.battle, far.g)).toBeNull();
@@ -357,7 +358,7 @@ describe('Nimble Escape: the free move after the attack', () => {
     expect([...battle.reachable(g).keys()].sort()).toEqual(['2,3', '2,5', '3,3', '3,4', '3,5']);
     expect(bonusMoveTile(battle, g)).toBeNull(); // the hero reaches it all the way around
     battle.move(g, { x: 2, y: 3 }); // around to the side
-    expect(g).toMatchObject({ x: 2, y: 3, ap: 0, engagedWith: h.uid });
+    expect(g).toMatchObject({ x: 2, y: 3, ap: 1, engagedWith: h.uid }); // the AP it had left before the free move
     expect(h.engagedWith).toBe(g.uid);
     expect(battle.canMove(g)).toBe(false); // spent
   });
@@ -374,11 +375,11 @@ describe('Nimble Escape: the free move after the attack', () => {
   });
 
   it('is part of the turn the AI plays', () => {
-    const { battle, h, g } = goblinAt('shortbow', { x: 6, y: 4 });
+    const { battle, h, g } = goblinAt('bow', { x: 6, y: 4 });
     runAiTurn(battle, g);
     expect(h.hp).toBeLessThan(5000);
-    expect(g.bonusMove).toBe(true);
-    expect(g.ap).toBe(0); // the free move is spent
+    expect(g.bonusMove).toBe(false); // the free move is spent
+    expect(g.statuses.some((s) => s.id === 'nimble')).toBe(false);
     expect(threatAt(battle, g, g)).toBe(0);
   });
 });
@@ -394,53 +395,152 @@ describe('enemies use what they have', () => {
     return used;
   };
 
-  it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up, Regrow', () => {
+  it('a 1 AP skill comes before the attack when it needn\'t move: Bite, Shell Up', () => {
     const next = (type: string, hurt = 1) => {
-      const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
+      const { battle, hs, fs } = fight([{ x: 6, y: 4 }], [{ type, at: { x: 5, y: 4 } }]);
+      hs[0].stats.pAtk = 200; // (worth shelling up against)
       fs[0].hp = Math.round(fs[0].stats.health * hurt);
       return turnOf(battle, fs[0]);
     };
     const gnoll = next('gnoll');
     expect(gnoll[0]).toBe('gnoll_bite');
     expect(gnoll).toHaveLength(2);
-    expect(next('giant_crab')).toEqual(['shell_up', 'pincer']);
-    const hydra = next('hydra', 0.5);
-    expect(hydra[0]).toBe('regrow');
-    expect(hydra).toHaveLength(2);
+    expect(next('giant_crab')).toEqual(['shell_up', 'crushing_grip']);
+  });
+
+  it('enemies pay for their skills with mana: basic attacks are free, heals and shields cost the most, and no skill has a number of uses', () => {
+    for (const e of Object.values(ENEMIES)) {
+      expect(e.stats.mana, e.id).toBeGreaterThan(0);
+      for (let seed = 0; seed < 4; seed++) {
+        const u = makeUnit(makeEnemy(e.id, e.level, makeRng(seed)), 'enemy', { x: 5, y: 4 });
+        const battle = new Battle(openMap(), [makeUnit(hero(), 'player', { x: 1, y: 1 }), u], makeRng(1), NO_FOG);
+        expect(u.mp, e.id).toBe(e.stats.mana);
+        const costs = battle.skillIds(u).map((id) => ({ id, s: SKILLS[id], mana: battle.skillMana(u, SKILLS[id]) }));
+        expect(battle.skillMana(u, battle.basicAttack(u)), e.id).toBe(0);
+        for (const { id, s, mana } of costs) {
+          const at = `${e.id}: ${id}`;
+          expect(s.uses, at).toBeUndefined();
+          const heals = !!(s.heal || s.shield || s.lifeSteal || s.regenPct || s.onKillHealPct);
+          // What heals takes mana, from the skill or as it heals; a dear skill, but one it can pay for at least twice.
+          if (heals) {
+            expect(mana + (s.healMana ?? 0), at).toBeGreaterThan(0);
+            expect(2 * (mana + (s.healMana ?? 0)), at).toBeLessThanOrEqual(e.stats.mana);
+          }
+          if (s.target !== 'passive') for (const o of costs) if ((s.heal || s.shield || s.lifeSteal) && mana && !(o.s.heal || o.s.shield || o.s.lifeSteal || o.s.summon)) expect(mana, `${at} over ${o.id}`).toBeGreaterThanOrEqual(1.9 * o.mana);
+          // Any other skill is paid for, but for free shots (a hand bow's count as basic attacks) and plain attacks (1-turn cooldown).
+          if (!heals && s.target !== 'passive' && s.cooldown > 1 && id !== battle.basicAttack(u).id) expect(mana, at).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('out of mana: a hydra can only bite, a vampire bites without healing, a werewolf stops mending', () => {
+    // A hurt hydra regrows while it can pay, then bites.
+    const { battle, fs } = fight([{ x: 6, y: 4 }], [{ type: 'hydra', at: { x: 5, y: 4 } }]);
+    const [hydra] = fs;
+    const regrows = Math.floor(hydra.stats.mana / SKILLS.regrow.mana);
+    const used: string[] = [];
+    for (let i = 0; i < regrows + 2; i++) {
+      hydra.hp = Math.round(hydra.stats.health * 0.5);
+      hydra.cooldowns = { venom_spray: 3 };
+      hydra.ap = 3;
+      hydra.acted = false;
+      used.push(...turnOf(battle, hydra));
+    }
+    expect(used).toEqual([...Array<string>(regrows).fill('regrow'), 'many_heads', 'many_heads']);
+    expect(hydra.mp).toBe(hydra.stats.mana - regrows * SKILLS.regrow.mana);
+    expect(battle.canUseSkill(hydra, 'regrow')).toBe(false);
+    // A vampire's bite is its basic attack: free, and it still hurts once there's no mana left to heal by it.
+    const v = fight([{ x: 6, y: 4 }], [{ type: 'vampire', at: { x: 5, y: 4 } }]);
+    const [vampire] = v.fs;
+    vampire.mp = 2 * SKILLS.drain_bite_great.healMana! + 10;
+    const gained = Array.from({ length: 4 }, () => {
+      Object.assign(vampire, { hp: 1000, cooldowns: {}, ap: 3 });
+      v.hs[0].hp = 5000;
+      v.battle.perform(vampire, 'drain_bite_great', { x: 6, y: 4 });
+      expect(v.hs[0].hp).toBeLessThan(5000);
+      return vampire.hp > 1000;
+    });
+    expect(gained).toEqual([true, true, false, false]);
+    expect(vampire.mp).toBe(10);
+    // Unhurt, a heal would do nothing: it costs nothing either.
+    Object.assign(vampire, { hp: vampire.stats.health, mp: 100, cooldowns: {}, ap: 3 });
+    v.battle.perform(vampire, 'drain_bite_great', { x: 6, y: 4 });
+    expect(vampire.mp).toBe(100);
+    // Unnatural Vigour takes mana each turn it heals.
+    const w = fight([{ x: 9, y: 4 }], [{ type: 'werewolf', at: { x: 2, y: 4 } }]);
+    const [wolf] = w.fs;
+    wolf.mp = SKILLS.unnatural_vigour.healMana! + 5;
+    const mended = [0, 1].map(() => {
+      w.battle.endPhase(); // (the fight starts on the enemy's turn)
+      wolf.hp = 500;
+      w.battle.endPhase();
+      return wolf.hp > 500;
+    });
+    expect(mended).toEqual([true, false]);
+    expect(wolf.mp).toBe(5);
+  });
+
+  it('a caster spends all its AP: a spell and a 1 AP spell standing still, two 1 AP spells when no bigger one is ready', () => {
+    const cast = (cooldowns: Record<string, number>, moved = false) => {
+      const c = createCharacter('M', '#3d7be0', 'staff', undefined, undefined, '');
+      c.level = 5;
+      c.skillIds = ['ignite', 'freeze', 'fireball'];
+      const m = makeUnit(c, 'player', { x: 1, y: 4 });
+      const e = makeUnit(hero('E'), 'enemy', { x: 5, y: 4 });
+      e.stats.health = e.hp = 5000;
+      e.stats.resist = 0;
+      const battle = new Battle(openMap(), [m, e], makeRng(1), NO_FOG);
+      Object.assign(m, { cooldowns: { ...cooldowns }, ...(moved ? { ap: 2, moved: true } : {}) });
+      const used: string[] = [];
+      for (const step of aiActions(battle, m)) {
+        if (step.do === 'use') used.push(step.id);
+        takeStep(battle, m, step);
+      }
+      return { used: used.sort(), ap: m.ap };
+    };
+    const still = cast({});
+    expect(still.used).toHaveLength(2);
+    expect(still.used.filter((id) => SKILLS[id].ap === 1)).toHaveLength(1);
+    expect(still.ap).toBe(0);
+    const big = { fireball: 2, magic_bolt: 2, basic_attack: 2 };
+    expect(cast(big, true)).toEqual({ used: ['freeze', 'ignite'], ap: 0 });
+    // Nothing for 2 AP once it has moved and used one: it doesn't set up Overwatch it can't pay for.
+    expect(cast({ ...big, freeze: 2 }, true)).toEqual({ used: ['ignite'], ap: 1 });
   });
 
   it('beasts count everyone a sweep catches, engaged or not', () => {
     const around = [{ x: 4, y: 3 }, { x: 4, y: 4 }, { x: 4, y: 5 }, { x: 6, y: 4 }];
     const { battle, fs } = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
     fs[0].cooldowns = { dive: 3 };
-    expect(turnOf(battle, fs[0])).toEqual(['wing_buffet']);
+    expect(turnOf(battle, fs[0])).toContain('wing_buffet');
     const one = fight([around[0]], [{ type: 'griffon', at: { x: 5, y: 4 } }]);
-    one.fs[0].cooldowns = { dive: 3 };
+    one.fs[0].cooldowns = { dive: 3, wing_buffet: 3 };
     expect(turnOf(one.battle, one.fs[0])).toEqual(['talons']);
     // Close-range sweeps, stomps and roars are Melee: they work on the opponent and everyone around it.
     for (const id of ['wing_buffet', 'tail_sweep', 'stomp', 'ground_pound', 'roar', 'wail']) expect(hasTag(SKILLS[id], 'melee'), id).toBe(true);
     const locked = fight(around, [{ type: 'griffon', at: { x: 5, y: 4 } }]);
     [locked.fs[0].engagedWith, locked.hs[1].engagedWith] = [locked.hs[1].uid, locked.fs[0].uid];
-    expect(turnOf(locked.battle, locked.fs[0])).toEqual(['wing_buffet']);
+    expect(turnOf(locked.battle, locked.fs[0])).toContain('wing_buffet');
   });
 
   it('with nobody in reach yet, a line of hobgoblins raises its shields', () => {
     const { battle, fs } = fight([{ x: 11, y: 4 }], [{ type: 'hobgoblin', at: { x: 1, y: 4 } }, { type: 'hobgoblin', at: { x: 1, y: 5 } }]);
-    for (const f of fs) f.character.weapon = gear('sword_shield');
+    for (const f of fs) f.character.weapon = gear('sword');
     expect(turnOf(battle, fs[0])).toEqual(['shield_wall']);
   });
 
   it('a debuff is worth what it costs the target: Death Mark on someone in armor, with friends ready to strike', () => {
     const { battle, hs, fs } = fight([{ x: 6, y: 4 }],
-      [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }, { type: 'knight', at: { x: 6, y: 3 } }, { type: 'knight', at: { x: 6, y: 5 } }]);
+      [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'black_knight', at: { x: 5, y: 4 } }, { type: 'black_knight', at: { x: 6, y: 3 } }, { type: 'black_knight', at: { x: 6, y: 5 } }]);
     hs[0].stats.defense = 400;
     fs[0].cooldowns = { raise_dead: 3 };
     expect(turnOf(battle, fs[0])).toEqual(['death_mark']);
     // There's little Defense to take off someone without armor: it strikes instead.
-    const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'knight', at: { x: 5, y: 4 } }]);
+    const bare = fight([{ x: 6, y: 4 }], [{ type: 'necromancer', at: { x: 2, y: 4 } }, { type: 'black_knight', at: { x: 5, y: 4 } }]);
     bare.hs[0].stats.defense = 20;
     bare.fs[0].cooldowns = { raise_dead: 3 };
-    expect(turnOf(bare.battle, bare.fs[0])).toEqual(['bone_bolt']);
+    expect(turnOf(bare.battle, bare.fs[0])).toEqual(['soul_drain']);
   });
 
   it('the turn the screen animates is the turn the simulations play, a Statue\'s included', () => {

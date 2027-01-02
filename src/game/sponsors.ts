@@ -16,7 +16,7 @@ import { randomName, shuffle } from './people';
 export function rollSponsors(rng: Rng): Sponsor[] {
   const S = GUILD.sponsors;
   const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rng() * xs.length)];
-  const allows = (t: { minRenown: number }) => (e: SponsorEffect) => e.fromRenown <= t.minRenown;
+  const allows = (t: { minRenown: number }) => (e: SponsorEffect) => e.fromRenown <= t.minRenown && t.minRenown <= e.toRenown;
   const tiers = [...S.tiers].sort((a, b) => a.minRenown - b.minRenown);
   const pool = shuffle(S.effects, rng);
   const firstNames = new Set<string>();

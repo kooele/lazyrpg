@@ -16,7 +16,7 @@ import { fairReward, makeQuest, mostLoot, typeStrength } from '../src/game/board
 import { OBJECTIVES } from '../src/game/objective';
 import { parseSave, serializeSave } from '../src/game/save';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 /** The one item called `name` in the drops of `type`. */
 const drop = (type: string, name: string) => ENEMIES[type].drops.find((d) => d.name === name)!;
 const total = (drops: DropDef[], of: (d: DropDef) => number) => drops.reduce((n, d) => n + d.count * of(d), 0);
@@ -29,14 +29,14 @@ describe('loot data', () => {
     expect(['giant_rat', 'brown_bear', 'fire_drake', 'ancient_dragon'].map(items)).toEqual([1, 3, 6, 9]);
     // What it leaves follows the creature, not its side: a troll's blood and heart, a ghoul's claws, a beast's magic.
     const kinds = (t: string) => ENEMIES[t].drops.map((d) => d.kind);
-    expect(kinds('troll')).toEqual(['material', 'material', 'crystal']);
-    expect(kinds('ghoul')).toEqual(['material', 'junk']);
-    expect(kinds('green_slime')).toEqual(['material', 'crystal']);
-    expect(kinds('goblin')).toEqual(['trophy', 'junk']);
+    expect(kinds('troll')).toEqual(['material', 'material', 'essence']);
+    expect(kinds('ghoul')).toEqual(['material', 'valuable']);
+    expect(kinds('green_slime')).toEqual(['material', 'essence']);
+    expect(kinds('goblin')).toEqual(['trophy', 'valuable']);
     expect(kinds('zombie')).toEqual(['trophy']);
   });
 
-  it('a posted quest\'s loot averages about 0.6 times its gold and never comes to more than it', () => {
+  it('a posted quest\'s loot averages about two thirds of its gold and never comes to more than it', () => {
     const share: Partial<Record<Rank, number>> = {};
     for (const rank of RANKS) {
       const rng = makeRng(RANKS.indexOf(rank) + 1);
@@ -59,13 +59,13 @@ describe('loot data', () => {
     const w = GUILD.board.rankWeights;
     const mean = RANKS.reduce((t, r) => t + share[r]! * w[r], 0) / RANKS.reduce((t, r) => t + w[r], 0);
     expect(mean).toBeGreaterThan(0.55);
-    expect(mean).toBeLessThan(0.65);
+    expect(mean).toBeLessThan(0.7);
   });
 
   it('a trophy is one of a kind, and nothing is worth less than a supply for its weight', () => {
     for (const e of Object.values(ENEMIES).filter((x) => x.drops.some((d) => d.kind === 'trophy'))) {
       expect(e.drops.filter((d) => d.kind === 'trophy').map((d) => d.count), e.id).toEqual([1]);
-      expect(e.drops.some((d) => d.kind === 'crystal'), e.id).toBe(false);
+      expect(e.drops.some((d) => d.kind === 'essence'), e.id).toBe(false);
     }
     for (const d of Object.values(ENEMIES).flatMap((e) => e.drops)) expect(d.value / d.kg, d.name).toBeGreaterThanOrEqual(GUILD.travel.supplyPrice / GUILD.travel.cargo.supply);
     for (const r of Object.values(GUILD.questTypes.collect.resources)) expect(r.value / r.kg, r.id).toBeGreaterThanOrEqual(GUILD.travel.supplyPrice);
@@ -81,7 +81,7 @@ describe('loot data', () => {
     expect(wolf([pelt])).not.toThrow();
     for (const none of [undefined, [], pelt]) expect(wolf(none)).toThrow(/enemies.grey_wolf.drops.*at least one item/);
     expect(wolf([pelt, { ...pelt, name: '' }])).toThrow(/enemies.grey_wolf.drops\[1\].name/);
-    expect(wolf([{ ...pelt, kind: 'weapon' }])).toThrow(/enemies.grey_wolf.drops\[0\].kind.*material, trophy, crystal, junk/);
+    expect(wolf([{ ...pelt, kind: 'weapon' }])).toThrow(/enemies.grey_wolf.drops\[0\].kind.*material, trophy, essence, valuable/);
     for (const kg of [undefined, 0, -1, 0.25, '1']) expect(wolf([{ ...pelt, kg }]), String(kg)).toThrow(/drops\[0\].kg.*tenths/);
     for (const x of [0, 1.5, -2]) {
       expect(wolf([{ ...pelt, count: x }]), String(x)).toThrow(/drops\[0\].count.*whole number/);
@@ -124,10 +124,11 @@ describe('enemy loot', () => {
     }
     expect(loot('hobgoblin')).toEqual([['weapon', expect.stringMatching(/^Crude /), 10], ['trophy', 'Hobgoblin Ear', 20]]);
     // Humans leave the weapon and armor they have, but nothing Shoddy.
-    const bandit = { ...makeEnemy('bandit', 3, makeRng(4)), weapon: { type: 'spear', quality: 'common' }, armor: { type: 'leather', quality: 'shoddy' } };
+    const bandit = { ...makeEnemy('bandit', 3, makeRng(4)), weapon: { type: 'spear', quality: 'common' }, offhand: null, armor: { type: 'leather', quality: 'shoddy' } };
     expect(enemyLoot(bandit)).toEqual([{ id: expect.any(String), kind: 'weapon', type: 'spear', quality: 'common' }]);
     expect(enemyLoot({ ...bandit, armor: { type: 'leather', quality: 'crude' } }).map(itemName)).toEqual(['Common Spear', 'Crude Leather']);
     expect(enemyLoot({ ...bandit, weapon: { type: 'spear', quality: 'shoddy' } })).toEqual([]);
+    expect(enemyLoot({ ...bandit, weapon: { type: 'sword', quality: 'shoddy' }, offhand: { type: 'shield', quality: 'crude' } }).map(itemName)).toEqual(['Crude Shield']);
   });
 
   it('a win brings the drops of the dead and the captured; a defeat brings nothing', () => {
@@ -136,7 +137,7 @@ describe('enemy loot', () => {
     const captive = { ...makeEnemy('bandit', 3, makeRng(3)), weapon: { type: 'spear', quality: 'crude' }, armor: null };
     const win = battleLoot([...wolves, goblin], [captive], 'victory');
     expect(win.map((i) => [i.kind, itemName(i)])).toEqual([
-      ['material', 'Wolf Pelt'], ['material', 'Wolf Fangs'], ['material', 'Wolf Pelt'], ['material', 'Wolf Fangs'], ['trophy', 'Goblin Ear'], ['junk', 'Stolen Trinkets'], ['weapon', 'Crude Spear'],
+      ['material', 'Wolf Pelt'], ['material', 'Wolf Fangs'], ['material', 'Wolf Pelt'], ['material', 'Wolf Fangs'], ['trophy', 'Goblin Ear'], ['valuable', 'Stolen Trinkets'], ['weapon', 'Crude Spear'],
     ]);
     expect(battleLoot(wolves, [captive], 'defeat')).toEqual([]);
   });
@@ -199,7 +200,7 @@ describe('the stash with loot', () => {
     const s = start();
     for (const [t, seed] of [['wraith', 9], ['brown_bear', 1], ['brown_bear', 2], ['brown_bear', 3], ['orc', 4]] as const) s.inventory.push(...enemyLoot(makeEnemy(t, 6, makeRng(seed))));
     const sorted = sortItems(s.inventory);
-    expect(sorted.map((i) => i.kind)).toEqual([...Array(10).fill('material'), 'trophy', 'crystal', 'junk']);
+    expect(sorted.map((i) => i.kind)).toEqual([...Array(10).fill('material'), 'trophy', 'essence', 'valuable']);
     expect(stacks(sorted).map((st) => [itemName(st.item), itemValue(st.item), st.count])).toEqual([
       ['Bear Pelt', 52, 3], ['Bear Gall', 24, 3], ['Ectoplasm', 18, 1], ['Bear Claws', 10, 3], ['Orc Tusk', 30, 1], ['Lesser Soul Gem', 30, 1], ['Iron Arm Ring', 14, 1],
     ]);
@@ -220,7 +221,7 @@ describe('the stash with loot', () => {
 
   it('essences are used on a member for XP (2 for each gold they are worth) and used up, or sold', () => {
     const s = start();
-    const hearts = [1, 2, 3].flatMap((i) => enemyLoot(makeEnemy('demon', 26, makeRng(i)))).filter((i) => i.kind === 'crystal');
+    const hearts = [1, 2, 3].flatMap((i) => enemyLoot(makeEnemy('demon', 26, makeRng(i)))).filter((i) => i.kind === 'essence');
     s.inventory.push(...hearts, ...enemyLoot(makeEnemy('grey_wolf', 4, makeRng(3))));
     const c = s.party[0];
     const { value } = drop('demon', 'Demon Heart');

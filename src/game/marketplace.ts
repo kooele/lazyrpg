@@ -29,7 +29,7 @@ export function listItems(state: GameState, ids: string[]): string | null {
  * Groups of stash items the Marketplace can list in one go: all materials, all valuables, all essences, all gear, or everything
  * that can be sold. Gear made for someone in the party is left out (it can still be listed piece by piece).
  */
-export type ListAllGroup = 'material' | 'junk' | 'crystal' | 'gear' | 'all';
+export type ListAllGroup = 'material' | 'valuable' | 'essence' | 'gear' | 'all';
 export function listAllIds(state: GameState, group: ListAllGroup): string[] {
   return state.inventory
     .filter((i) => canSell(i) && !madeFor(state, i) && (group === 'all' || (group === 'gear' ? isGearItem(i) : i.kind === group)))

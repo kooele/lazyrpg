@@ -5,14 +5,16 @@
 // - Only what the player needs to play: what something does, what it costs, what changes it. No formulas (give a few
 //   example values instead) and no reasoning behind the design.
 // - One entry per subject, with a short name (one or two words where possible). Split an entry that covers two things.
-import { ARMORS, MAX_PARTY_SIZE, PASSIVE_LEVELS, QUALITIES, SKILLS, SKILL_TREES, SMITHY, STATUSES, WEAPONS, hasTag, xpToNext } from '../data/content';
-import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, oddJobsGold, trainingXp } from '../data/guild';
+import { ARMORS, MAX_PARTY_SIZE, OFFHANDS, PAIR_SPLIT, PASSIVE_LEVELS, QUALITIES, SKILLS, SMITHY, STATUSES, TREE_SKILLS, WEAPONS, WEAPON_TREES, hasTag, xpToNext } from '../data/content';
+import { CLASSES, CLASS_IDS } from '../data/classes';
+import { CHURCHES, FOOD_TIERS, GUILD, INN_TIERS, foodOfQuality, foodQuality, minorQuestsPay, trainingXp } from '../data/guild';
 import { COVERS, LANDS, PROPS, type Look } from '../data/lands';
 import { STAT_CONFIG } from '../data/stats';
 import { MAX_TRAITS, RARE_GOOD_VALUE, TRAITS, TRAIT_GROUPS, TRAIT_KIND_VALUE } from '../data/traits';
 import { ENEMIES, LOOT } from '../data/enemies';
 import { BATTLE_HOURS, DAWN, DUSK } from '../data/region';
-import { RANKS, TRAIT_IDS, type Rank } from '../data/types';
+import { RANKS, STAT_INFO, TRAIT_IDS, type QuestType, type Rank, type WeaponTreeDef } from '../data/types';
+import { bodyGain, bodyStats } from './character';
 import { skullsAtLevel } from './power';
 import { roundSkulls, skullText } from './board';
 import { lodgingName } from './condition';
@@ -54,7 +56,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   const food = (q: number) => G.food[foodOfQuality(q)];
   /** "Goblin Ear 0.1 kg, Bear Pelt 10 kg". */
   const heft = (list: { name: string; kg: number }[]) => list.map((d) => `${d.name} ${d.kg} kg`).join(', ');
-  const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'crystal')!);
+  const ESSENCES = [ENEMIES.wraith, ENEMIES.young_dragon].map((e) => e.drops.find((d) => d.kind === 'essence')!);
   const MOVE = STAT_CONFIG.movementCosts;
   const drinks = INN_TIERS.map((t) => G.inns[t].drinksMorale);
   const promoRanks = RANKS.filter((r) => r !== 'D' && RANKS.indexOf(r) >= RANKS.indexOf(G.ranks.highestPromotion)).reverse() as Exclude<Rank, 'D'>[];
@@ -92,7 +94,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Manage Party shows each member's total.`);
   add('City', 'Schedule',
     `Members who aren't on a quest follow their schedule when the day ends (set in Manage Party):\n\n`
-    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${oddJobsGold(1)} at level 1, ${oddJobsGold(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
+    + `• Recover: ${G.schedule.recoverMultiplier}× Health recovery.\n• Training: XP (${trainingXp(1)} at level 1, ${trainingXp(20)} at level 20).\n• Minor Quests: gold (${minorQuestsPay(1)} at level 1, ${minorQuestsPay(20)} at level 20), for −${G.schedule.workMorale} Morale.\n• Marketplace: sells ${G.schedule.marketplaceItemsPerDay} items from the sale list (see Marketplace), for −${G.schedule.workMorale} Morale.\n• Day Off: +${G.schedule.dayOffMorale} Morale.\n• Auto: they pick one of these each day (see Auto Schedule).\n\n`
     + `Slaves below ${S.workObedience} Obedience can't do Minor Quests or mind the Marketplace stall: they take a Day Off or Recover instead until their Obedience is back up.\n\n`
     + `Everyone starts on Auto, and a schedule stays until you change it. Benched members follow their schedule too.`);
   add('City', 'Auto Schedule',
@@ -137,7 +139,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Pick who each piece is for: it's made to fit them, and they put it on as soon as it's done (or as soon as they're back, if they're out on the road). For anyone but your main character it's a gift (see Gifts).\n\n`
     + `Party members with their own gold may also have their gear made there, sharing the Smithy's workers with yours (see Wealth).`);
   add('City', 'Rush Orders',
-    `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')}. A rush order goes ahead of every order that isn't rushed.\n\n`
+    `Pay renown on top of the gold and the Smithy rushes an order: ${Object.entries(SMITHY.rush).map(([q, r]) => `${QUALITIES[q].name} in ${r.days} days instead of ${SMITHY.orderDays[q]}, for ${r.renown} renown`).join('; ')} (less for a one-handed weapon or an off hand, as for their price). A rush order goes ahead of every order that isn't rushed.\n\n`
     + `An order already placed can be rushed from the order list, and the days already worked still count. Cancelling a rushed order refunds its renown along with the gold.\n\n`
     + `The Workshop takes rush orders too, at the same rates.`);
   const WS = G.workshop;
@@ -204,7 +206,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Quests', 'Cargo',
     `What the party can carry on the road: ${T.cargo.perMember} kg for each member going, plus the carriage's (see Workshop).\n\n`
     + `• A supply: ${T.cargo.supply} kg\n• A prisoner: ${T.cargo.prisoner} kg of food and water (they walk)\n• Loot: its weight, e.g. ${heft([ENEMIES.goblin, ENEMIES.grey_wolf, ENEMIES.brown_bear, ENEMIES.ancient_dragon].map((e) => e.drops[0]))}\n`
-    + `• Weapons and armor from battles: their weight, e.g. ${heft([WEAPONS.twin_daggers, WEAPONS.greatsword, ARMORS.leather, ARMORS.plate])}\n\n`
+    + `• Gear from battles: its weight, e.g. ${heft([WEAPONS.dagger, OFFHANDS.shield, WEAPONS.greatsword, ARMORS.plate])}\n\n`
     + `When a battle brings more than fits, you pick what to keep before the party travels on. Anything left behind is gone, and prisoners go free. Using essences first (Manage Party) makes room.\n\n`
     + `Press Cargo on the regional map to see what the party carries, or to leave something behind. It all reaches the stash once the party is back in the city.`);
   add('Quests', 'Settlements',
@@ -220,7 +222,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A party lasts as long as someone is left to lead it; its slaves then go to the slave market.`);
   add('Quests', 'Quest Types',
     `Every quest has a type, shown on its card (${hover} it for the details), and the battle's top bar tracks its objective. Each has its own entry:\n\n`
-    + Object.values(OBJECTIVES).map((o) => `• ${o.name}`).join('\n'));
+    + Object.entries(OBJECTIVES).map(([type, o]) => {
+      // Board quests that only some ranks post say which.
+      const ranks = [...RANKS].reverse().filter((r) => G.questTypes.weights[r][type as QuestType] > 0);
+      return `• ${o.name}${ranks.length && ranks.length < RANKS.length ? ` (${ranks.length > 2 ? `${ranks[0]} to ${ranks[ranks.length - 1]}` : ranks.join(' and ')} rank)` : ''}`;
+    }).join('\n'));
   for (const o of Object.values(OBJECTIVES)) add('Quests', o.name, o.goal());
   const HG = G.huntersGuild;
   const HB = G.questTypes.bounty.wanted;
@@ -244,7 +250,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `A member who quits on you (Morale 0, or a contract member's relationship 0) costs ${G.ranks.quitRenownPerLevel} renown per level. Releasing a contract member yourself doesn't; firing a Party Member does (see Party Members).`);
   add('Quests', 'Leaving',
     `On a quest, a party member standing on the map edge (marked by a faint rim; in an Assault, only the hideout's entrance) can leave the area with Leave the Area: it takes 1 AP and ends their turn, and can't be done while engaged. They're safe, and the battle goes on without them. When the last one leaves, the battle ends and the quest is scored as it stands.\n\n`
-    + `Once no enemy is left on the map, the battle is won and everyone leaves at once, unless someone is bleeding out (see Bleeding Out). If the job isn't finished yet (items left to collect, or more to explore), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
+    + `Once no enemy is left on the map, the battle is won and everyone leaves at once, unless someone is bleeding out (see Bleeding Out). If the job isn't finished yet (items left to collect, or more to map), you can stay with no more enemy turns and leave later with the Leave Now button in the top bar.`);
 
   // ---- Rewards ----------------------------------------------------------------------------------
   add('Rewards', 'Pay',
@@ -317,26 +323,39 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Adventurers have 2 skill points at level 1 and gain 1 a level up to level 25 (26 in all). Each point learns a skill-tree skill or one more rank of it, or a passive, or goes into the Body tab.\n\n`
     + `Points can be moved freely in Skills (Manage Party): ${touch ? 'tap a skill, then Learn or Unlearn' : 'click a skill to learn it (or its next rank), right-click to unlearn'}.`);
   add('Experience', 'Skill Trees',
-    `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
+    `The Mage and Warrior trees are split into subclasses, and anyone can learn from any of them. Each weapon has a tree of its own (see Weapon Skills). Each skill unlocks at the level of its row, and an upgrade also needs its original skill.\n\n`
     + `A skill another learned skill needs can't be unlearned until that one is.`);
+  // "Double Strike, Execute or Lunge".
+  const taught = (t: WeaponTreeDef) => t.skills.filter((id) => !t.choices.some((g) => g.indexOf(id) > 0))
+    .map((id) => (t.choices.find((g) => g.includes(id)) ?? [id]).map((x) => SKILLS[x].name).join(' or ')).join(', ');
+  add('Experience', 'Weapon Skills',
+    `Each weapon teaches skills of its own (the Weapon tab in Skills), for a skill point a rank like the other trees:\n${Object.values(WEAPON_TREES).map((t) => `• ${WEAPONS[t!.weapon].name}: ${taught(t!)}`).join('\n')}\n\n`
+    + `Taking up another weapon unlearns what only the old one teaches and gives its points back. Take the old one up again and what you knew is learned again, if there are points for it. A better one of the same weapon, or another off hand, changes nothing.`);
+  const masteries = Object.values(WEAPON_TREES).flatMap((t) => t!.skills.filter((id) => hasTag(SKILLS[id], 'mastery')).map((id) => `• ${SKILLS[id].name} (${WEAPONS[t!.weapon].name}): ${SKILLS[id].description}`));
+  add('Experience', 'Masteries',
+    `A mastery is a passive in a weapon's tree. It costs a skill point like any skill, but takes no passive slot.\n\n${masteries.join('\n')}`);
   add('Experience', 'Skill Ranks',
     `Many tree skills have ranks, shown by the diamonds under them. Each rank costs a skill point and makes the skill stronger: more damage or healing, less mana, a shorter cooldown. ${Hover} a skill to see what its next rank adds.`);
   add('Experience', 'Upgrades',
     `An upgrade (↑) is learned on top of its original skill and replaces it: it takes the original's place on the skill bar, and the original's points stay spent.\n\n`
     + `Some upgrades take numbers from the original's rank: Blitz has Charge's reach and number of hits, and costs Charge's mana + 20.`);
   add('Experience', 'Skill Choices',
-    `Some upgrades are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse. Learning one locks the other until you unlearn it.`);
+    `Some skills are a choice, joined by "Or" on the tree: Blitz or Heroic Leap, Quick Cleanse or Deep Cleanse, and one in most weapons' trees. Learning one locks the others until you unlearn it.`);
   add('Experience', 'Body',
-    `A skill point in the Body tab raises a stat by twice its base growth per level (talent doesn't change it).\n\n`
+    `A skill point in the Body tab raises Health, Mana, P.Atk or M.Atk by twice its base growth per level: ${bodyStats().map((k) => `+${bodyGain(k)} ${STAT_INFO[k].name}`).join(', ')}. Talent doesn't change it.\n\n`
     + `Each Body stat takes at most a third of the adventurer's level in points (rounded up).`);
   add('Experience', 'Talent',
-    `Each growing stat has a talent grade that sets how fast it grows per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels.\n\n`
+    `Health, Mana, P.Atk and M.Atk each have a talent grade that sets how fast they grow per level: ${(['S', 'A', 'B', 'C', 'D', 'F'] as const).map((g) => `${g} ${pct(growth[g])}`).join(', ')}. Talent doesn't change level-1 stats, so it shows more the higher an adventurer levels. Armor and Resist have none: they grow the same for everyone.\n\n`
     + `An adventurer's overall talent is about the average of their grades, with + or − when it leans toward the next one. Talented adventurers cost more to hire and to buy.`);
 
   // ---- Party ------------------------------------------------------------------------------------
   add('Party', 'Lineup',
     `The party holds up to ${G.maxRoster} members, and up to ${MAX_PARTY_SIZE} go on a quest: the lineup. In Manage Party, drag members into the ${MAX_PARTY_SIZE} lineup slots at the top; the slot order is who deploys first. Drag a member out of the slots to bench them.\n\n`
     + `Anyone can be benched, the main character too, as long as one member goes. Benched members stay in the city and follow their schedule.`);
+  add('Party', 'Classes',
+    `The adventurers you meet follow a class: their weapon, armor, skills and training all suit it, and it usually suits their talents. The guild hall shows each one's.\n\n`
+    + CLASS_IDS.map((id) => `• ${CLASSES[id].name}: ${CLASSES[id].role}`).join('\n')
+    + `\n\nIt's only how they've trained so far: once they're in your party, you choose what they learn, and can change all of it with Reset All.`);
   const groupList = (ids: string[]) => TRAIT_GROUPS.filter((g) => ids.includes(g.id))
     .map((g) => `• ${g.name}: ${TRAIT_IDS.filter((t) => TRAITS[t].group === g.id).map((t) => TRAITS[t].name).join(', ')}`).join('\n');
   add('Party', 'Traits',
@@ -352,9 +371,15 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `They can die like anyone else. You then choose another member to lead, who is your main character from then on:\n• A contract member's contract ends, and their savings join the party's gold\n• A slave goes free\n\n`
     + `If nobody is left in the party, the game is over.`);
   add('Party', 'Equipment',
-    `Every adventurer has a weapon and a body armor. Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
-    + `• Weapons set the Basic Attack's range and add one skill: Magic Bolt (Staff, Crystal), Circle Swing (Greatsword, Spear), Shield Slam (shields), Switch Mode (bows), Quick Attack or Swap to Hand Bow (daggers).\n• Bows hit for less than melee weapons but reach much farther.\n• Armor adds Defense: heavier armor is tougher but cuts max mana.\n• Unarmed: ×0.6 P.Atk. No Armor: ×0.6 Defense.\n\n`
+    `Every adventurer has a weapon, body armor and, beside a one-handed weapon, an off hand (see Off Hands). Quality multiplies a piece's base stats: Crude ×1, Common ×2, Fine ×4, Masterwork ×7.\n\n`
+    + `• Weapons set the Basic Attack's range. The Bow also has Switch Mode; one-handed weapons (Sword, Mace, Dagger) leave room for an off hand and its skills.\n• The Bow hits for less than melee weapons but reaches much farther.\n• Body armor gives Armor: Cloth the least, then Leather, Mail and Plate. Cloth leaves all of your max mana; each of the others cuts more of it than the last.\n• Unarmed: ×0.6 P.Atk. No body armor: ×0.6 Armor.\n\n`
     + `Gear is made to fit one person, and nobody else can wear it: have more made at the Smithy. What your main character replaces stays in the stash, and they can put it back on in Manage Party > Equipment. Members who leave take their gear with them; what a slave you sell, or anyone who dies, leaves behind can only be sold. Gear sells for ${pct(SMITHY.resale)} of the Smithy's price.`);
+  add('Party', 'Off Hands',
+    `A one-handed weapon leaves a hand free for an off hand. Together they cost and give about what a two-handed weapon does: ${pct(PAIR_SPLIT.main)} from the weapon, ${pct(PAIR_SPLIT.off)} from the off hand.\n\n`
+    + `• Shield: Block takes ${pct(SKILLS.block.block!)} off the damage from the enemy you're engaged with or, while you aren't engaged, from projectiles. Shield Slam hits harder the more Armor you have.\n`
+    + `• Off-Hand Dagger: Quick Attack is a stab for 1 AP. Dagger Throw throws the dagger for a full hit, and then neither can be used again that battle.\n`
+    + `• Hand Bow: a shot that counts as a basic attack. It starts each battle loaded; Reload (1 AP) readies the next one. It can't be fired while engaged.\n\n`
+    + `A weapon that takes both hands leaves no room for an off hand: putting one on takes the off hand off (yours goes to the stash, anyone else sells theirs).`);
   add('Party', 'Contracts',
     `Contracts run ${K.terms.join(', ')} weeks. Base pay is due every payday for the days worked, so a member hired midweek gets only part of a week. Signing one raises their relationship with you to at least ${K.startingRelationship}.\n\n`
     + `When a contract ends, the member sits out of quests and you have ${K.graceDays} days to renew it in Manage Party (see Renewal); if you don't, they leave at the End Day after, paid what they're owed. If you can't pay those final wages, they leave without them and it costs renown, as if they'd quit.`);
@@ -391,10 +416,10 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `Falls:\n• −${K.relationshipFailedQuest} to −${K.relationshipFailedQuest + K.relationshipFailedQuestShortfall} per failed quest together (the further short, the more)\n• −${C.lowMoraleRelationshipPerDay} a day while Morale is below ${C.lowMorale}\n• −${-K.relationshipUnpaid} per missed payday (contract members)\n• Halved when you fire a Party Member`);
   // What a gift of each quality the Smithy makes is worth: "+1 for Crude, +5 for Common...".
   const gifts = (upgrade: boolean) => [...SMITHY.buyQualities, ...Object.keys(SMITHY.orderDays)]
-    .map((q) => `+${giftPoints(Math.min(100, giftRelationship(q, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
+    .map((q) => `+${giftPoints(Math.min(100, giftRelationship(QUALITIES[q].value, upgrade)))} for ${QUALITIES[q].name}`).join(', ');
   add('Party', 'Gifts',
     `Any gear the Smithy makes for a member (not your own character) is a gift, theirs to keep even if they leave. They wear it, sell the piece it replaces (${pct(SMITHY.resale)} of its price goes to their wealth), and from then on save up to upgrade the gift instead.\n\n`
-    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}`);
+    + `It raises their relationship, more for a better piece than the one they had:\n• Better: ${gifts(true)}\n• The same or worse: ${gifts(false)}\n\nThose are for a two-handed weapon or armor. A one-handed weapon raises it by ${pct(PAIR_SPLIT.main)} of that, an off hand by ${pct(PAIR_SPLIT.off)}.`);
   add('Party', 'Wealth',
     `Every adventurer has their own gold from the pay they receive, and takes it with them if they leave. You only see how well off they are: ${G.wealth.tiers.map((t) => t.name).join(', ')}. Your leader has none: the party's gold is theirs.\n\n`
     + `In the guild hall, they do Minor Quests, resting when they need to, and pay their own food and lodging; in your party, you pay for both. The poor ask less for a contract.\n\n`
@@ -417,14 +442,17 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
 
   // ---- Battle -----------------------------------------------------------------------------------
   add('Battle', 'Action Points',
-    `Every unit gets 2 AP a turn: a movement AP and an action AP.\n\n`
-    + `• Free skills cost nothing and work until the turn ends.\n• 1 AP skills use the movement AP if it's unspent, otherwise the action AP.\n• 2 AP skills use both, so they can't follow a move.\n• Ends-turn skills (most attacks) use whatever is left.\n• Quick Cast makes your next 2 AP or Ends-turn Mage spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+    `Every unit gets 3 AP a turn: a movement AP and two action AP. Skills use the movement AP first, so move before you act.\n\n`
+    + `• Free skills cost nothing and can be used at any time.\n• 1 AP skills: two fit after a move.\n• 2 AP skills (most attacks): one fits after a move. A unit that stays put has 1 AP to spare for a 1 AP skill, before or after.\n• 3 AP skills take the whole turn, so they can't follow a move.\n• A second move costs 2 AP (see Dash).\n• Quick Cast makes your next 2 or 3 AP spell this turn cost 1 AP (use it again to cancel for a refund); In the Zone makes two basic attacks free.`);
+  add('Battle', 'Dash',
+    `A Dash is a second move, for 2 AP. With all 3 AP a unit can move and then Dash, but that leaves nothing to attack with.\n\n`
+    + `• White tiles are one move away. Violet ones take a Dash: ${touch ? 'tap' : 'click'} one to make both moves in one go.\n• Once its movement AP is spent, a unit with 2 AP left can still Dash.\n• It stops after the first move if it spots an enemy, with its 2 AP left.\n• An engaged unit has to break away first.\n• Enemies Dash too, when you're out of their reach.`);
   add('Battle', 'Move Preview',
     `${touch ? 'Tapping' : 'Clicking'} a tile in a unit's move range only previews the move: a faded copy of the unit shows where it would stand, and nothing happens yet.\n\n`
     + (touch
       ? `While previewing, pick the unit's skills to see what they would reach from the planned tile. Tap the tile again or press Confirm Move to make the move; tapping the unit cancels it.\n\n`
       : `While previewing, hover or pick the unit's skills to see what they would reach from the planned tile. Click the tile again, press Confirm Move or Enter to make the move; right-click or Esc cancels it.\n\n`)
-    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). Skills that need both AP (and Dash) can't follow a move. Toggles and Switch Mode are used on the spot without moving.`);
+    + `Aiming a skill from the planned tile and ${touch ? 'confirming' : 'clicking'} a target makes the move and then uses the skill, if it can still reach from where the unit ends up (overwatch or a hidden enemy can stop it short). 3 AP skills can't follow a previewed move, and only free ones can follow a Dash. Toggles and Switch Mode are used on the spot without moving.`);
   if (touch) {
     add('Battle', 'Touch Controls',
       `• Tap a unit to select it, and a tile in its move range to preview the move; tap the tile again to make it.\n`
@@ -435,14 +463,14 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   }
   add('Battle', 'Skill Bar',
     `The bar under the board holds the selected member's skills, each shown by its name and icon, a red number over the icon while it's on cooldown, and its cost along the bottom: AP as icons and mana as a blue number. ${Hover} a slot to see the skill's details.\n\n`
-    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●| Ends the turn\n\n`
+    + `• ○ Free\n• ● 1 AP\n• ●● 2 AP\n• ●●● 3 AP\n\n`
     + (touch
       ? `Drag a slot onto another to swap them, and use ▲ ▼ beside the bar for more pages.`
       : `Keys 1 to 0 pick a slot. Drag a slot onto another to swap them, and use ▲ ▼ beside the bar (or [ and ]) for more pages.`));
   add('Battle', 'Undo',
-    `Undo Move takes back a unit's regular move this turn, giving back its movement AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
+    `Undo Move takes back a unit's moves this turn, a Dash included, giving back their AP. You have ${UNDO_LIMIT} undos per battle; the button shows how many are left.\n\n`
     + `A move is locked in once:\n• that unit uses a skill or another unit on your team moves or acts,\n• it was shot by overwatch, caught in a zone, bumped into a hidden enemy or was seen by an unaware enemy on the way,\n• it spotted an enemy you couldn't see before, or\n• it revealed more than ${UNDO_REVEAL_TILES} new tiles of fog.\n\n`
-    + `Dash and movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
+    + `Movement skills can never be undone. ${Hover} the button to see why a move is locked.`);
   add('Battle', 'Movement',
     `Movement points are spent on each tile entered:\n• Road, bridge: ${MOVE.road}\n• Grass and other open ground (sand, snow, floors): ${MOVE.grass}\n• Tall crops: ${MOVE.crops}\n• Undergrowth, rubble, scree, snowdrifts: ${MOVE.undergrowth}\n• Shallow water, mud: ${MOVE.river}\n\n`
     + `Trees, rocks, walls, deep water and low obstacles (a cart, a tomb) can't be entered. Climbing over cover or a ledge costs extra (see Cover and High Ground).\n\n`
@@ -463,7 +491,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'High Ground',
     `Hills, terraces and shelves stand a level above the ground around them.\n\n`
     + `• Attacks on someone below deal ${pct(highGround.damage)} more damage, and attacks from below ${pct(highGround.damage)} less.\n• A unit up there sees ${highGround.vision} tile further for each level.\n• High ground blocks the view between units on both sides of it.\n\n`
-    + `Walk up by a slope, or climb the ledge for ${highGround.climb} extra Movement (${highGround.drop} down). Charges can't take a ledge. A unit thrown off one falls and takes ${pct(STAT_CONFIG.collision.maxHealth)} of its max Health, reduced by Defense.`);
+    + `Walk up by a slope, or climb the ledge for ${highGround.climb} extra Movement (${highGround.drop} down). Charges can't take a ledge. A unit thrown off one falls and takes ${pct(STAT_CONFIG.collision.maxHealth)} of its max Health, reduced by Armor.`);
   add('Battle', 'Undergrowth',
     `Undergrowth hides a unit from every side: projectiles, Indirect ones too, deal ${pct(STAT_CONFIG.concealment.undergrowth)} less damage to it. Tall crops do the same for ${pct(STAT_CONFIG.concealment.crops)}. Melee attacks, area spells and zones hit as usual.\n\n`
     + `It counts together with cover.`);
@@ -473,7 +501,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Shallow Water', `Wading into shallow water puts out Burn, and a unit standing in it at the end of its turn stops burning before it's hurt. A Blizzard or Frozen Ground can freeze it over, and Lightning Strike runs through it to the tiles around. Units thrown into deep water crash as if it were a wall.`);
   const made = [...Object.values(COVERS), ...Object.values(PROPS)];
   const breaks = (tough: number) => made.filter((m) => m.tough === tough).map((m) => m.name.toLowerCase()).join(', ');
-  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...SKILL_TREES.flatMap((t) => t.skills)])].map((id) => SKILLS[id]);
+  const learnable = [...new Set([...Object.values(WEAPONS).flatMap((w) => w.skills), ...TREE_SKILLS])].map((id) => SKILLS[id]);
   const skillsWith = (tag: string) => learnable.filter((s) => hasTag(s, tag)).map((s) => s.name).join(', ');
   add('Battle', 'Breaking Terrain',
     `Heavy hits break what stands where they land, and the cover they strike over. The hit itself still counts that cover.\n\n`
@@ -500,16 +528,22 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `An Assault is fought in its enemies' hideout: a crypt for the dead, a cave for beasts, and for everyone else whatever the place has.\n\n`
     + `${lands(['cave', 'crypt', 'keep', 'camp', 'sewers'])}\n\n`
     + `The defenders have cover behind each narrow place, facing the entrance. From the other side, it's yours.`);
+  const side = (n: number) => `${n}×${n}`;
   add('Battle', 'Map',
-    `On a quest the map is ${G.questTypes.subjugation.mapSize}×${G.questTypes.subjugation.mapSize} tiles (Collect Resources: ${G.questTypes.collect.mapSize}×${G.questTypes.collect.mapSize}; Explore and Defense: ${G.questTypes.explore.mapSize}×${G.questTypes.explore.mapSize} and ${G.questTypes.defense.mapSize}×${G.questTypes.defense.mapSize}; Bounty Hunt and Treasure Hunt: ${G.questTypes.bounty.mapSize}×${G.questTypes.bounty.mapSize} and ${G.questTypes.treasure.mapSize}×${G.questTypes.treasure.mapSize}; Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout); a showmatch's tournament ground is ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}, a Quick Battle's ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}. The party comes in from a random side.\n\n`
+    `The party comes in from a random side. In tiles:\n`
+    + `• Most quests: ${side(G.questTypes.subjugation.mapSize)}\n• Defense: ${side(G.questTypes.defense.mapSize)}\n• Assault: a ${G.questTypes.assault.length}×${G.questTypes.assault.width} hideout\n`
+    + `• A fight on the road: ${side(G.travel.encounters.mapSize)}\n• A showmatch: ${G.showmatch.mapWidth}×${G.showmatch.mapHeight}\n• A Quick Battle: ${STAT_CONFIG.map.width}×${STAT_CONFIG.map.height}\n\n`
     + (touch
       ? `Maps bigger than the board scroll:\n• Drag the map with one finger\n• Tap or drag on the minimap in the top bar\n\nZoom by pinching the map, or with the + and − buttons beside the minimap.\n\n`
       : `Maps bigger than the board scroll:\n• WASD or the arrow keys\n• Drag with the right mouse button (a right-click without a drag still cancels)\n• Click or drag on the minimap in the top bar\n\nZoom with the mouse wheel, the + and − keys, or the + and − buttons beside the minimap.\n\n`)
     + `The view follows the unit you select, and the enemies you can see as they act. On the minimap, your party is blue and the enemies you can see are red.`);
+  add('Battle', 'Map Area',
+    `On an Explore quest, seeing a place isn't enough: it has to be mapped. Any member can use Map Area for ${SKILLS.map_area.ap} AP, which puts everything they can see on the map. It can follow a move.\n\n`
+    + `• The button (below End Turn${touch ? '' : ', or M'}) says how much of the area it would add. While you preview a move, that's from the new tile.\n• Mapped ground has a blue tint, on the minimap too.\n• ${pct(G.questTypes.fullAt.explore)} of the area earns the full reward. Less pays less, as on any quest.`);
   add('Battle', 'Fog of War',
     `Each side sees only the tiles within its units' Vision (${STAT_CONFIG.base.vision} tiles) that they have line of sight to: rocks, walls, trees, buildings and higher ground block it. Enemies outside that are hidden, and the map shows those tiles darkened.\n\n`
     + `• You can't aim at a unit you can't see, but area attacks and zones still hit it.\n• Overwatch only fires on units its side can see.\n• Walking into an unseen enemy stops you in front of it.\n• The battle log shows units you can't see as ???.\n• Enemies play by the same rules: they go where they last saw you, and each turn they learn where your units stood at the start of your last turn (not Stealthed ones).\n\n`
-    + `Revelation (Cleric) reveals every enemy within 15 tiles for a turn.`);
+    + `Revelation (Holy) reveals every enemy within 15 tiles for a turn.`);
   add('Battle', 'Patrols',
     `On Subjugation, Collect Resources, Explore, Bounty Hunt and Treasure Hunt quests the enemies don't know you're there at first: they wander slowly (at ${WANDER_PACE * 100}% of their Movement), all but in Collect Resources in a few loose patrols, until they're alerted (see Alarms).\n\n`
     + `A careful party can strike from where it isn't seen, and pick off one patrol before the next arrives.`);
@@ -528,9 +562,11 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Cooldowns',
     `Cooldowns count from the turn a skill is used. A cooldown of 1 means the skill can't be used again that turn, but it's ready on your next turn; a cooldown of 2 means it skips your next turn and is ready the turn after.`);
   add('Battle', 'Limited Uses',
-    `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
+    `Some skills can only be used a few times in each battle, whatever mana you have left: Heal ${SKILLS.heal.uses} times (${(SKILLS.heal.higherRanks ?? []).map((r) => r.uses).join(' and ')} at higher ranks), Emergency Heal ${SKILLS.emergency_heal.uses} times, Quick Cast ${SKILLS.quick_cast.uses} times, Meditate ${SKILLS.meditate.uses} times. The skill bar shows how many uses are left, and they come back for the next battle.`);
+  add('Battle', 'Spells',
+    `Spells are the skills of the Mage trees, and the Staff's Magic Bolt. Quick Cast and Manaflow work on them.`);
   add('Battle', 'Mana',
-    `Mana is spent by skills and doesn't come back during a battle. Units start each battle with full mana. Enemies have none: they fight with skills of their own, which cost them nothing.`);
+    `Mana is spent by skills and doesn't come back during a battle, except by Meditate (Staff) and the Mana Core passive. Units start each battle with full mana.\n\nEnemies have mana too (the blue bar under their Health). Their skills cost it, those that heal or shield most of all. Once it's gone, they only have their basic attack.`);
   add('Battle', 'Bleeding Out',
     `A party member who falls bleeds out where they fell. They have a turn for every ${C.bleedPerTurn} Health the fall leaves them: 4 turns for a healthy member, 3 for one who went in at 85 Health. Each turn costs them ${C.bleedPerTurn} Health, and at the end of the last one they die.\n\n`
     + `An ally next to them can press Stabilize, which ends that ally's turn. The fallen stay down, but they live. They keep bleeding once no enemy is left: the battle goes on, with no enemy turns, until you've stabilized them. Leave Now ends it early, but anyone still bleeding dies.\n\n`
@@ -539,18 +575,18 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     `Percentages on the same stat combine in a set order, whatever they come from:\n\n`
     + `• Bonuses add up and apply first: +25% and +25% make +50%.\n• Then each penalty takes its share of what's left: −25% and −25% leave 56%.\n\n`
     + `So +50% and −25% together make +12.5%.`);
-  add('Battle', 'Defense Stat',
-    `Every attack hits. Defense reduces the damage taken: each point of Defense is +1% effective health.`);
+  add('Battle', 'Armor',
+    `Every attack hits. Armor reduces the damage taken: each point of Armor is +1% effective health.`);
   add('Battle', 'Resist',
     `Resist shrugs off debuffs: each point is +1% effective resistance. A resisted debuff doesn't apply, but the hit's damage still lands. A skill that adds several stacks (Ignite, Freeze) rolls for each stack on its own.`);
   add('Battle', 'Penetration',
-    `P.Pen and M.Pen (from gear and some skills) make the target's Defense count for less against your Physical or Magical damage: the percent first, then the flat amount.\n\n`
-    + `Percents from different sources don't simply add up: each takes its share of the Defense the others left.\n\n`
-    + `Penetration never takes Defense below 0.`);
+    `P.Pen and M.Pen (from gear and some skills) make the target's Armor count for less against your Physical or Magical damage: the percent first, then the flat amount.\n\n`
+    + `Percents from different sources don't simply add up: each takes its share of the Armor the others left.\n\n`
+    + `Penetration never takes Armor below 0.`);
   add('Battle', 'Engagement',
     `Hitting a unit with an Engage skill locks you both together, unless it's already engaged with someone else (the Engage skill itself steals that engagement, with no opportunity attack). While engaged you can only move around your opponent (see Circling), and only attack them, with Melee attacks, your basic attack or skills that swing it (and heal or cleanse yourself). Spells, other ranged attacks and the Hand Bow wait until you break free.\n\n`
     + `Disengage breaks free, but your opponent gets a free basic attack. Disengage skills (like Shadow Step) slip out with no free attack. Knockbacks, pushes (Sonic Boom) and falling also end it.\n\n`
-    + `An engaged unit has its back to the 3 tiles on the far side from its opponent: Backstab strikes from there.`);
+    + `An engaged unit always faces its opponent, and turns with them: they can circle it, but never get behind it. Its back is to the 3 tiles on the far side, where anyone else can Backstab it from.`);
   const near = STAT_CONFIG.spacing.attackPenalty;
   const share = (n: number) => pct(1 - (1 - near) ** n);
   add('Battle', 'Spacing',
@@ -562,7 +598,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• It gets a unit out of a crowd, or makes room for a friend (see Spacing).\n• It turns the opponent's back toward your allies, for Backstab.\n• Enemies circle too.\n• The free move from Hit and Run circles too. Dash and Movement skills still need you to break away first.`);
   const crash = STAT_CONFIG.collision.maxHealth;
   add('Battle', 'Collisions',
-    `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Defense reduces it, and shields absorb it.\n\n`
+    `A unit thrown back (Arcane Pulse, Circle Swing, an ogre's Smash) or pushed (Sonic Boom) into something takes ${pct(crash)} of its max Health for each tile the throw had left: ${pct(crash * 2)} if a 2-tile throw is stopped at once. Armor reduces it, and shields absorb it.\n\n`
     + `• Anything solid, cover, a ledge above, deep water and other units all count. Only the thrown unit is hurt.\n• Off a ledge it falls: that hurts like one tile left, and it stays where it lands.\n• The edge of the map just stops it.\n\n`
     + `The skill's preview shows how far the unit would go and what it would hit.`);
   add('Battle', 'Threats',
@@ -570,8 +606,8 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• It counts the strongest attack each of them will have ready.\n• Enemies you can't see, and those still unaware of you, aren't counted.\n• An engaged enemy only threatens its opponent.\n\n`
     + `${touch ? 'Tap' : 'Click'} an enemy to see the reach of that one alone.`);
   add('Battle', 'Overwatch',
-    `Overwatch ends the turn and watches the 8 tiles around the unit, and a 60° arc beyond them as far as its weapon reaches. The first enemy to move onto one of those tiles takes your basic attack and keeps moving. With a weapon that only reaches the tiles around you, there's no direction to pick.\n\n`
-    + `• An enemy already next to the unit sets it off by moving to another tile around it, not by staying or walking away.\n• Walking, Circling, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
+    `Overwatch watches the 8 tiles around the unit, and a 60° arc beyond them as far as its weapon reaches. The first enemy to move onto one of those tiles takes your basic attack and keeps moving. With a weapon that only reaches the tiles around you, there's no direction to pick.\n\n`
+    + `• Moving ends the watch.\n• An enemy already next to the unit sets it off by moving to another tile around it, not by staying or walking away.\n• Walking, Circling, Dash and running movement skills (Charge, Blitz) can be caught on any tile of the way, and so can a unit knocked back or pushed through.\n• Leaps (Heroic Leap, Pounce, Dive, Infernal Leap) are shot at as they pass over, but not stopped.\n• Teleports (Arcane Shift, Shadow Step, Flicker Strike) can't be caught.`);
   add('Battle', 'Stealth',
     `A Stealthed unit can't be targeted directly or set off overwatch; area attacks still hit it. It stays hidden until it attacks.\n\n`
     + `• Enemies don't know it's there: they may try to walk through it, and bumping into it breaks its Stealth.\n• Being knocked back or pushed breaks it too.\n• Revealed units can't be Stealthed.\n\n`
@@ -595,9 +631,9 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
   add('Battle', 'Traps',
     `Kobolds and poachers hide traps on the ground near them. You don't see a trap until it springs: the first party member to step on it is hurt, slowed or staggered, and the trap is gone. They last ${SKILLS.spike_trap?.zone?.turns ?? 6} turns.`);
   add('Battle', 'Summons',
-    `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, once a battle\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
+    `Some enemies bring more fighters onto the field:\n• A Spider Broodmother hatches two Giant Spiders next to her, which takes most of her mana\n• Liches and necromancers raise skeletons where the fallen lie, each body once\n• A slime that falls splits into two small slimes with a quarter of its Health (they don't split again)\n\nNewcomers act from their side's next turn.`);
   add('Battle', 'Monster Traits',
-    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, cover and ledges don't slow it, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Regeneration: trolls and hydras can't heal while Burning; a werewolf's doesn't work after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
+    `Hover an enemy to see its abilities. A few change how you fight it:\n• Flight (griffons, wyverns): any ground costs it no more than grass, cover and ledges don't slow it, and it passes over units\n• Incorporeal (wraiths, banshees): half damage from Physical attacks; drifts through units and rock\n• Undead Fortitude (zombies): the first blow that would drop it leaves it at 1 Health, unless it's Holy (Smite)\n• Healing: every heal, shield and life drain takes a lot of their mana, so it runs out. Trolls and hydras can't heal while Burning, nor a werewolf after a Holy hit\n• Pack Tactics (feral dogs, kobolds): 20% more damage to a target one of their side stands next to\n• Stony Hide, Bone Pile (basilisks, skeletons): less damage from projectiles\n• Fanatic (cultists): never runs or surrenders`);
   add('Battle', slow?.name ?? 'Slow', `From webs, goo and other non-ice effects. ${slow?.description ?? ''}\n\nSlow and Chilled are separate, and a unit with both is slowed by each.`);
   add('Battle', 'Passives',
     `Passive skills are always in effect and never go on the skill bar. Pick them on the Passives tab: one slot opens at each of levels ${PASSIVE_LEVELS.join(', ')}. Each costs a skill point. Those for spellcasters are under Magic Passives.\n\n`
@@ -609,7 +645,7 @@ export function glossaryEntries(touch = false): GlossaryEntry[] {
     + `• Bloodlust: heal 10% of your max Health after each kill.\n`
     + `• Serial: an extra basic attack after each kill on your turn, each one weaker than the last (80%, 60%, 40%, 20%).\n`
     + `• Soul Reaper: +10% P.Atk and M.Atk per kill for the battle (up to +50%).\n`
-    + `• Iron Will: half the injury after a battle; more Defense the more Health you're missing.`);
+    + `• Iron Will: half the injury after a battle; more Armor the more Health you're missing.`);
   add('Battle', 'Magic Passives',
     `Passives for spellcasters (see Passives for how they work):\n\n`
     + `• Spellblade: your weapon's M.Atk penalty doesn't apply.\n`

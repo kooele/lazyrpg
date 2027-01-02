@@ -15,8 +15,8 @@ import { generateHideoutMap, generateMap, generateVillageMap, type HideoutLook }
 import { wantsToFlee } from './ai';
 import { questSkulls } from './power';
 
-/** What an enemy starts with besides its posture: a wandering group, a post to defend, being a Bounty Hunt's target. */
-export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts'>> & {
+/** What an enemy starts with besides its posture: a wandering group, a post to defend, the wave of a raid it comes in, being a Bounty Hunt's target. */
+export type FoeTraits = Partial<Pick<Unit, 'group' | 'post' | 'fallbackPosts' | 'wave'>> & {
   /** A Bounty Hunt's ringleader: it goes by the name on the quest. */
   ringleader?: boolean;
 };
@@ -59,6 +59,8 @@ export interface Objective {
   met?(b: Battle): boolean;
   /** The battle's objective tracker, e.g. "Defeated 6/10 · 80% needed". */
   status(b: Battle, q?: Quest): string;
+  /** What's coming, for beside the round number ("Next Wave in 5": rounds), if anything is (Defense). */
+  coming?(b: Battle): string | null;
   /**
    * What the party brings home besides the reward (Collect Resources: the items past what the job needs; Treasure Hunt:
    * what the chests held).
@@ -213,7 +215,7 @@ const EXPLORE: Objective = {
   },
   goal() {
     const n = GUILD.questTypes.explore.mapSize;
-    return `Map the area (${n}×${n} tiles): every tile the party sees counts, even while walking past. Seeing ${pct(this.fullAt)} of it earns the full reward; then leave by any edge. Enemies roam in groups; kills add nothing, but their loot comes home if you drive them all off.`;
+    return `Map the area (${n}×${n} tiles): Map Area (${SKILLS.map_area.ap} AP) puts every tile a member can see on the map. Mapping ${pct(this.fullAt)} of it earns the full reward; then leave by any edge. Enemies roam in groups; kills add nothing, but their loot comes home if you drive them all off.`;
   },
   // The party comes in from its side; the enemies roam the far two-thirds of the map in a few loose groups, unaware
   // of the party.
@@ -228,10 +230,10 @@ const EXPLORE: Objective = {
       options: { partyCanExit: true, enemyKnowsDeployment: false, explore: true },
     };
   },
-  completion: (b) => (b.explorable.size ? b.explored.size / b.explorable.size : 1),
-  done: (b) => b.explored.size >= b.explorable.size,
+  completion: (b) => (b.mappable.size ? b.mapped.size / b.mappable.size : 1),
+  done: (b) => b.mapped.size >= b.mappable.size,
   status(b) {
-    return `Explored ${Math.floor(this.completion(b) * 100)}% · ${pct(this.fullAt)} needed`;
+    return `Mapped ${Math.floor(this.completion(b) * 100)}% · ${pct(this.fullAt)} needed`;
   },
 };
 
@@ -339,6 +341,17 @@ export function raidSides(map: BattleMap, rng: Rng): Side[] {
   return [road, ...flanks];
 }
 
+/**
+ * Which wave each raider comes in (0 first), for raiders of these levels: the waves are as even as they can be, and the
+ * strongest come last. At least two raiders a wave: a small raid comes in fewer of them.
+ */
+export function raidWaves(levels: number[], count: number): number[] {
+  const waves = Math.max(1, Math.min(count, Math.floor(levels.length / 2)));
+  const out = Array<number>(levels.length).fill(0);
+  levels.map((_, i) => i).sort((a, b) => levels[b] - levels[a] || a - b).forEach((i, n) => (out[i] = waves - 1 - (n % waves)));
+  return out;
+}
+
 const DEFENSE: Objective = {
   type: 'defense',
   name: 'Defense',
@@ -346,7 +359,7 @@ const DEFENSE: Objective = {
     return GUILD.questTypes.fullAt.defense;
   },
   goal() {
-    return `Hold the village against a raid that comes down the road and from the two sides next to it. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
+    return `Hold the village against a raid that comes in up to ${GUILD.questTypes.defense.waves.count} waves, down the road and from the two sides next to it. At the end of each round, while none of you stands in the village, every raider in it carries off ${pct(GUILD.questTypes.defense.plunderPerRaider)} of it; what's left is your share of the reward. Leaving early, or falling, loses the village, unless every raider left is already running.`;
   },
   get mapSize() {
     return GUILD.questTypes.defense.mapSize;
@@ -355,8 +368,8 @@ const DEFENSE: Objective = {
     const d = GUILD.questTypes.defense;
     return generateVillageMap(rng, d.mapSize, d.villageSize, undefined, d.villageShift, look as LandId);
   },
-  // The party starts in the village; the raiders come in one wave, split across the road's side and the two next to it.
-  setup(map, partyCount, foeCount, rng) {
+  // The party starts in the village; the raiders come in waves, each split across the road's side and the two next to it.
+  setup(map, partyCount, foeCount, rng, foes) {
     const village = map.village ?? [];
     // The middle of the village (it sits off the map's middle, away from the road).
     const mid = village.length
@@ -364,19 +377,25 @@ const DEFENSE: Objective = {
       : { x: (map.width - 1) / 2, y: (map.height - 1) / 2 };
     const party = [...village].sort((a, b) => dist(a, mid) - dist(b, mid) || a.y - b.y || a.x - b.x).slice(0, partyCount);
     const from = raidSides(map, rng);
-    const counts = from.map((_, i) => Math.floor(foeCount / 3) + (i < foeCount % 3 ? 1 : 0));
-    const spots = from.map((side, i) => deploymentTiles(map, side, counts[i]));
-    const foes: Point[] = [];
+    const { count, every, rest } = GUILD.questTypes.defense.waves;
+    const waves = raidWaves(foes?.map((c) => c.level) ?? Array<number>(foeCount).fill(1), count);
+    const at: Point[] = [];
+    const sent = Array<number>(count).fill(0); // how many of each wave have their place
+    const spots = Array.from({ length: count }, (_, w) => {
+      const n = waves.filter((x) => x === w).length;
+      return from.map((side, i) => deploymentTiles(map, side, Math.floor(n / 3) + (i < n % 3 ? 1 : 0)));
+    });
     for (let i = 0; i < foeCount; i++) {
-      const s = spots[i % 3];
-      const p = s.shift();
-      if (p) foes.push(p);
+      const p = spots[waves[i]][sent[waves[i]]++ % 3].shift();
+      if (!p) break;
+      at.push(p);
     }
     return {
       party,
-      foes,
+      foes: at,
+      traits: at.map((_, i) => ({ wave: waves[i] })),
       posture: 'raid',
-      options: { partyCanExit: true, enemyKnowsDeployment: true, village, plunderPerRaider: GUILD.questTypes.defense.plunderPerRaider },
+      options: { partyCanExit: true, enemyKnowsDeployment: true, village, plunderPerRaider: GUILD.questTypes.defense.plunderPerRaider, waves: { every, rest } },
     };
   },
   completion: (b) => Math.max(0, 1 - b.plundered),
@@ -384,12 +403,15 @@ const DEFENSE: Objective = {
   finalCompletion(b, outcome) {
     const left = Math.max(0, 1 - b.plundered);
     if (outcome === 'victory') return left;
-    return b.living('enemy').every((u) => wantsToFlee(b, u)) ? left : 0;
+    return !b.waiting.length && b.living('enemy').every((u) => wantsToFlee(b, u)) ? left : 0;
   },
   done: () => true,
   met: () => false,
   status(b) {
-    return `Village ${Math.round(this.completion(b) * 100)}%${b.villageHeld() ? '' : ' · undefended'}`;
+    return `Village ${Math.round(this.completion(b) * 100)}%${!b.villageHeld() ? ' · undefended' : b.waveCount > 1 ? ` · Wave ${b.wavesCome}/${b.waveCount}` : ''}`;
+  },
+  coming(b) {
+    return b.waiting.length ? `Next Wave in ${b.nextWaveAt - b.round}` : null;
   },
 };
 
@@ -484,12 +506,12 @@ const TREASURE: Objective = {
     if (outcome === 'defeat') return [];
     const T = GUILD.questTypes.treasure;
     const opened = Math.round(completion * T.chests);
-    const out: Item[] = Array.from({ length: opened }, () => makeLoot('junk', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
+    const out: Item[] = Array.from({ length: opened }, () => makeLoot('valuable', T.valuables[Math.floor(rng() * T.valuables.length)].name, chestValue(q), 'treasure'));
     if (completion >= this.fullAt - 1e-9) {
       // A grander one from a more dangerous hunt.
       const skulls = questSkulls(q);
       const { names } = [...T.relics].reverse().find((r) => r.skulls <= skulls) ?? T.relics[0];
-      out.push(makeLoot('crystal', names[Math.floor(rng() * names.length)].name, relicValue(q), 'treasure'));
+      out.push(makeLoot('essence', names[Math.floor(rng() * names.length)].name, relicValue(q), 'treasure'));
     }
     return out;
   },

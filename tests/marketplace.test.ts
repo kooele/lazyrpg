@@ -12,7 +12,7 @@ import { listAllIds, listItems, marketplaceDay, moveGroup, saleGroups, unlistIte
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 function slave(s: GameState): Character {
   const c = randomAdventurer(3, makeRng(s.party.length + 3), { unarmed: true });
   c.contract = { type: 'slave', price: 800, origin: 'market', obedience: 60 };
@@ -41,15 +41,15 @@ describe('the Marketplace', () => {
     const s = start();
     s.inventory = [];
     const pelt = material(s, 'Wolf Pelt', 18);
-    const crude = addItem(s, 'weapon', gear('longbow'));
+    const crude = addItem(s, 'weapon', gear('bow'));
     const common = addItem(s, 'armor', gear('plate', 'common'));
-    const gem = makeLoot('crystal', 'Soul Gem', 9, 'test');
+    const gem = makeLoot('essence', 'Soul Gem', 9, 'test');
     s.inventory.push(makeLoot('trophy', 'Goblin Ear', 5, 'test'), gem);
-    const ring = makeLoot('junk', 'Gnawed Ring', 6, 'test');
+    const ring = makeLoot('valuable', 'Gnawed Ring', 6, 'test');
     s.inventory.push(ring);
     expect(listAllIds(s, 'material')).toEqual([pelt.id]);
-    expect(listAllIds(s, 'junk')).toEqual([ring.id]);
-    expect(listAllIds(s, 'crystal')).toEqual([gem.id]);
+    expect(listAllIds(s, 'valuable')).toEqual([ring.id]);
+    expect(listAllIds(s, 'essence')).toEqual([gem.id]);
     const mine = addItem(s, 'weapon', gear('spear'), s.mainId);
     expect(listAllIds(s, 'gear')).toEqual([crude.id, common.id]);
     expect(listAllIds(s, 'all').sort()).toEqual([pelt.id, ring.id, gem.id, crude.id, common.id].sort());
@@ -62,17 +62,17 @@ describe('the Marketplace', () => {
   it('items move from the stash to the sale list and back; trophies stay out', () => {
     const s = start();
     const a = material(s, 'Wolf Pelt', 18);
-    const bow = addItem(s, 'weapon', gear('longbow', 'common'));
+    const bow = addItem(s, 'weapon', gear('bow', 'common'));
     const trophy = enemyLoot(makeEnemy('goblin', 4, makeRng(1)))[0];
     s.inventory.push(trophy);
     expect(listItems(s, [trophy.id])).toMatch(/Trophies/);
     expect(listItems(s, [a.id, bow.id])).toBeNull();
-    // Sorted by value: the Longbow is worth more.
-    expect(s.marketplace.map(itemName)).toEqual(['Common Longbow', 'Wolf Pelt']);
+    // Sorted by value: the Bow is worth more.
+    expect(s.marketplace.map(itemName)).toEqual(['Common Bow', 'Wolf Pelt']);
     expect(s.inventory.map(itemName)).toEqual(['Goblin Ear']);
     unlistItems(s, [bow.id]);
     expect(s.marketplace.map(itemName)).toEqual(['Wolf Pelt']);
-    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Common Longbow']);
+    expect(s.inventory.map(itemName)).toEqual(['Goblin Ear', 'Common Bow']);
   });
 
   it('identical neighbours group up; groups move up, down and to the top', () => {

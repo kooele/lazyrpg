@@ -13,7 +13,7 @@ import { parseSave, serializeSave } from '../src/game/save';
 import { arrival, attackBlock, destination, hourOf, makeCamp, questAhead, questSite, returnHome, routeTo, setOut, suppliesAhead, travelBlock, travelPoint, travelToward, travellers, waitFor, whereText } from '../src/game/travel';
 import { pathSite } from '../src/game/encounters';
 
-const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
 const withQuest = (place: string): GameState => {
   const s = start();
   acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
@@ -51,8 +51,8 @@ describe('the regional map', () => {
   });
 
   it('quest sites are 1 to 7 days there and back, Crossroad 3, and the quest board uses them', () => {
-    expect(tripDays('bastion')).toBe(3);
-    expect(hoursFromCity('bastion') / (DUSK - DAWN)).toBeCloseTo(1.4, 1); // about a day and a half each way
+    expect(tripDays('crossroad')).toBe(3);
+    expect(hoursFromCity('crossroad') / (DUSK - DAWN)).toBeCloseTo(1.4, 1); // about a day and a half each way
     const counts = [1, 2, 3, 4, 5, 6, 7, 8].map((d) => QUEST_SITES.filter((n) => tripDays(n.id) === d).length);
     expect(counts).toEqual([1, 6, 2, 7, 2, 5, 3, 0]);
     expect(PLACES.map((p) => p.id).sort()).toEqual(QUEST_SITES.map((n) => n.id).sort());
@@ -82,7 +82,7 @@ describe('the regional map', () => {
     expect(cove.hours).toBeLessThan(16);
     expect(cove.nodes).not.toContain(CITY_NODE);
     expect(hours('oldWatch', 'redstoneQuarry')).toBeLessThan(12);
-    expect(hours('kestrelFord', 'northToll')).toBeLessThan(8);
+    expect(hours('willowFord', 'northToll')).toBeLessThan(8);
     expect(hours('fallowCross', 'boneFields')).toBeLessThan(11);
     expect(hours('ashfordMine', 'ravenHollow')).toBeLessThan(8);
     // Off the roads is half as fast: the same distance takes twice as long.
@@ -115,10 +115,10 @@ describe('the regional map', () => {
   it('a save on a road that has changed since still loads: the party is where that road began', () => {
     const s = withQuest('merrow');
     setOut(s);
-    s.travel = { at: 'eastEnd', to: 'merrow', along: 2, members: s.travel!.members }; // the old way to Merrow
+    s.travel = { at: 'seaCliffs', to: 'merrow', along: 2, members: s.travel!.members }; // the old way to Merrow
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error('rejected');
-    expect(r.state.travel).toMatchObject({ at: 'eastEnd' });
+    expect(r.state.travel).toMatchObject({ at: 'seaCliffs' });
     expect(r.state.travel!.to).toBeUndefined();
     expect(routeTo(r.state.travel!, 'merrow')!.hours).toBeLessThan(7);
   });

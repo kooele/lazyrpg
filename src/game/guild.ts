@@ -207,7 +207,7 @@ export function createGuild(rng: Rng, day = 1): GuildState {
       const base = rng() < SIM.fullPartyShare ? MAX_PARTY_SIZE : partySizeRoll(rng, rank);
       const size = base + (base >= MAX_PARTY_SIZE ? randInt(0, extrasDrawn(renown), rng) : 0);
       const p: RivalParty = {
-        id: newId('p'), name, rank, renown,
+        id: newId('p'), name, rank, renown, gold: 0,
         members: Array.from({ length: size }, () => rivalMember(randInt(lo, hi, rng), rng, people)),
         founded: day - randInt(30, 400, rng), wins: randInt(3, 30, rng), losses: randInt(0, 8, rng), lastDay: 0, last: '',
       };
@@ -390,8 +390,6 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
   // New postings go up before the parties pick their quests.
   postQuests(state, rng);
 
-  // Parties of a 0.4 save from before rivals had gold of their own.
-  for (const p of g.rivals) if (p.gold === undefined) endow(p, rng);
   // A different party gets first pick of the board each day.
   const order = [...g.rivals].map((p) => ({ p, k: rng() })).sort((a, b) => a.k - b.k).map((x) => x.p);
   for (const p of order) {
@@ -432,7 +430,7 @@ export function simulateGuildDay(state: GameState, rng: Rng): void {
       g.pool = g.pool.filter((a) => !founders.includes(a));
       const name = randomPartyName(rng, new Set(g.rivals.map((p) => p.name)));
       const p: RivalParty = {
-        id: newId('p'), name, rank: 'D', renown: 0, founded: day, wins: 0, losses: 0, lastDay: 0, last: `Day ${day}: formed`,
+        id: newId('p'), name, rank: 'D', renown: 0, gold: 0, founded: day, wins: 0, losses: 0, lastDay: 0, last: `Day ${day}: formed`,
         members: founders.map(rivalOf),
       };
       endow(p, rng);

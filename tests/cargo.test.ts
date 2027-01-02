@@ -17,7 +17,7 @@ import { setOut, suppliesAhead, travelBlock, travelToward, waitFor } from '../sr
 
 /** The main character alone at Millbrook, on a quest there: 10 kg of cargo. */
 function onRoad(): GameState {
-  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+  const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
   s.gold = 1000;
   acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
   s.quest!.type = 'subjugation'; // (a Collect quest's items would weigh too)
@@ -42,9 +42,9 @@ describe('cargo', () => {
     s.prisoners = [prisoner(1, 30)];
     expect(cargoUsed(s)).toBe(6.1);
     // What's in the stash at home takes none, nor does the gear being worn.
-    s.inventory.push(makeLoot('crystal', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
+    s.inventory.push(makeLoot('essence', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
     expect(cargoUsed(s)).toBe(6.1);
-    s.pack.loot!.push(makeLoot('crystal', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
+    s.pack.loot!.push(makeLoot('essence', 'Lesser Soul Gem', 9, 'wraith'), SPEAR());
     expect(cargoUsed(s)).toBe(8.2);
     s.pack.loot!.splice(2);
     // Loot leaves less room for supplies (whole ones only), and more members carry more.
@@ -67,9 +67,9 @@ describe('cargo', () => {
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: s.mainId, lowestHp: 1, fell: false }], bandits, { killed: orcs, total: 6 }, 4);
     // Four orcs' tusks and arm rings, and one bandit's spear (the other's isn't worth taking).
     expect(carriedLoot(s).filter((i) => i.kind === 'trophy')).toHaveLength(4);
-    expect(carriedLoot(s).filter((i) => i.kind === 'junk')).toHaveLength(4);
+    expect(carriedLoot(s).filter((i) => i.kind === 'valuable')).toHaveLength(4);
     expect(carriedLoot(s).filter((i) => i.kind === 'weapon').map(itemName)).toEqual(['Crude Spear']);
-    expect(s.inventory.some((i) => i.kind === 'trophy' || i.kind === 'junk')).toBe(false);
+    expect(s.inventory.some((i) => i.kind === 'trophy' || i.kind === 'valuable')).toBe(false);
     expect(cargoUsed(s)).toBe(12.4); // 4 supplies, 4 x (0.2 + 0.4), a spear, 2 prisoners
     expect(cargoOver(s)).toBe(2.4);
     expect(lines.join(' ')).toMatch(/more than the party can carry \(12\.4\/10 kg\)/);
@@ -131,15 +131,15 @@ describe('cargo', () => {
     for (const type of ARMOR_TYPES) expect(itemKg(makeItem('armor', { type, quality: 'crude' })), type).toBe(ARMORS[type].kg);
     expect([ARMORS.leather.kg, ARMORS.mail.kg, ARMORS.plate.kg, WEAPONS.spear.kg]).toEqual([3, 4, 6, 2]);
     // One member can carry a knight's whole kit.
-    expect(WEAPONS.sword_shield.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
+    expect(WEAPONS.sword.kg + ARMORS.plate.kg).toBeLessThanOrEqual(GUILD.travel.cargo.perMember);
     const { treasure, collect } = GUILD.questTypes;
-    for (const v of treasure.valuables) expect(itemKg(makeLoot('junk', v.name, 50, 'treasure')), v.name).toBe(v.kg);
-    for (const p of treasure.relics) for (const r of p.names) expect(itemKg(makeLoot('crystal', r.name, 50, 'treasure')), r.name).toBe(r.kg);
+    for (const v of treasure.valuables) expect(itemKg(makeLoot('valuable', v.name, 50, 'treasure')), v.name).toBe(v.kg);
+    for (const p of treasure.relics) for (const r of p.names) expect(itemKg(makeLoot('essence', r.name, 50, 'treasure')), r.name).toBe(r.kg);
     for (const r of Object.values(collect.resources)) expect(itemKg(makeLoot('material', r.item, 20, `resource:${r.id}`)), r.id).toBe(r.kg);
     expect([0.1, 2, 12.7].every(isKg)).toBe(true);
     expect([0, 0.25, -1, '2', undefined].some(isKg)).toBe(false);
     // Loot no longer in the game (from an older save) weighs 1 kg.
-    expect(itemKg(makeLoot('junk', 'Rusted Helmet', 4, 'skeleton'))).toBe(1);
+    expect(itemKg(makeLoot('valuable', 'Rusted Helmet', 4, 'skeleton'))).toBe(1);
     expect(itemKg(makeLoot('material', 'Unicorn Horn', 49, 'unicorn'))).toBe(1);
   });
 
@@ -170,14 +170,15 @@ describe('cargo', () => {
     expect(s.inventory.map(itemName)).toEqual(['Common Staff']);
     // A member who dies in battle: the party carries what they had on.
     const c = randomAdventurer(3, makeRng(6));
-    c.weapon = { type: 'longbow', quality: 'common' };
+    c.weapon = { type: 'bow', quality: 'common' };
+    c.offhand = null;
     c.armor = { type: 'leather', quality: 'common' };
     c.health = 1;
     s.party.push(c);
     s.lineup.push(c.id);
     s.travel!.members.push(c.id);
     const lines = resolveQuest(s, 'victory', makeRng(1), [{ id: c.id, lowestHp: 0, fell: true }], [], { killed: [], total: 1 }, 4);
-    expect(lines).toContain(`The party carries ${c.name}'s Common Longbow and Common Leather home.`);
+    expect(lines).toContain(`The party carries ${c.name}'s Common Bow and Common Leather home.`);
     expect(carriedLoot(s)).toHaveLength(3);
     expect(s.inventory).toHaveLength(1);
   });
@@ -189,9 +190,9 @@ describe('cargo', () => {
     home.traits = [];
     s.party.push(home);
     const plate = makeItem('armor', { type: 'plate', quality: 'common' }, main.id);
-    const gem = makeLoot('crystal', 'Lesser Soul Gem', 30, 'wraith');
+    const gem = makeLoot('essence', 'Lesser Soul Gem', 30, 'wraith');
     const spear = SPEAR();
-    const ember = makeLoot('crystal', 'Hellfire Ember', 20, 'imp');
+    const ember = makeLoot('essence', 'Hellfire Ember', 20, 'imp');
     s.pack = { supplies: 3, loot: [spear, gem] };
     s.inventory = [plate, ember];
     expect([isAway(s, main), isAway(s, home)]).toEqual([true, false]);
@@ -221,7 +222,7 @@ describe('cargo', () => {
 
   it('is kept in the save, over the limit or not', () => {
     const s = onRoad();
-    s.pack = { supplies: 6, loot: [trophy(5), makeLoot('crystal', 'Lesser Soul Gem', 6, 'wraith'), SPEAR(), SPEAR()] };
+    s.pack = { supplies: 6, loot: [trophy(5), makeLoot('essence', 'Lesser Soul Gem', 6, 'wraith'), SPEAR(), SPEAR()] };
     expect(cargoOver(s)).toBe(0.2);
     const r = parseSave(serializeSave(s));
     if (!r.ok) throw new Error(r.error);

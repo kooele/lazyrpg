@@ -15,20 +15,20 @@ import { startingWealth } from './wealth';
 /** The lowest grade a custom recruit's talent can have (scouting.startGrade): every talent starts there. */
 export const scoutFloor = (): Talent => GUILD.scouting.startGrade;
 
-/** A custom recruit's starting talents: every growing stat at scouting.startGrade. */
+/** A custom recruit's starting talents: every one at scouting.startGrade. */
 export function startingTalents(): Talents {
   const out: Talents = {};
   for (const k of talentStats()) out[k] = scoutFloor();
   return out;
 }
 
-/** Steps up from scouting.startGrade, over all of the adventurer's talents (SSSDDD from D: 12). */
+/** Steps up from scouting.startGrade, over all of the adventurer's talents (SSDD from D: 8). */
 export function scoutSteps(c: Pick<Character, 'talents'>): number {
   const base = TALENT_GRADES.indexOf(scoutFloor());
   return talentStats().reduce((n, k) => n + Math.max(0, TALENT_GRADES.indexOf(talentOf(c, k)) - base), 0);
 }
 
-/** Renown for `steps` steps up: the nth step costs n^2, so 1, 4, 9... in all 1 + 4 + ... + steps^2 (12 steps: 650; 24: 4900). */
+/** Renown for `steps` steps up: the nth step costs n^2, so 1, 4, 9... in all 1 + 4 + ... + steps^2 (8 steps: 204; 16: 1496). */
 export const stepsCost = (steps: number) => (steps * (steps + 1) * (2 * steps + 1)) / 6;
 
 /** Renown for the traits picked: scouting.traitRenown by rarity for each good one (mixed and bad traits are free). */

@@ -1,8 +1,8 @@
 // The strength model: how strong a group of fighters is, on one ruler for parties and enemies alike, and what that
 // means in skulls. Pure logic (no Phaser). Calibrated against AI-vs-AI battles (tools/balance).
 //
-// A fighter's value against a side is sqrt(Health x its damage per turn after that side's Defense) x its factor (an
-// enemy type's power; an adventurer's skill factor, for the skills its stats don't show). Defense counts once: in the
+// A fighter's value against a side is sqrt(Health x its damage per turn after that side's Armor) x its factor (an
+// enemy type's power; an adventurer's skill factor, for the skills its stats don't show). Armor counts once: in the
 // damage the other side gets through. A group's power is the sum of its members' worth, (sum of value^(2/k))^k, so a
 // group twice the size of one kind is 2^k (about 3.4) times as strong, and weak members joining a strong one add to it.
 //
@@ -37,29 +37,29 @@ export interface Fighter {
   ranged?: boolean;
 }
 
-/** Weapons whose users fight at range: bows and spellcasting focuses. */
-const RANGED_WEAPONS = new Set(['shortbow', 'longbow', 'staff', 'crystal']);
+/** Weapons whose users fight at range. */
+const RANGED_WEAPONS = new Set(['bow', 'staff']);
 
-/** Does this character fight at range? Its weapon (bows, staves, crystals), or for monsters, its basic attack's reach. */
+/** Does this character fight at range? Its weapon (bows and staves), or for monsters, its basic attack's reach. */
 export function isRanged(c: Character): boolean {
   if (c.weapon && RANGED_WEAPONS.has(c.weapon.type)) return true;
   if (c.enemyType && !ENEMIES[c.enemyType].loadouts.length) return (SKILLS[ENEMIES[c.enemyType].skills[0]]?.range ?? 0) >= 3;
   return false;
 }
 
-/** A fighter's damage per turn against `oppDefense`: its best attack stat, cut by that Defense after penetration. */
+/** A fighter's damage per turn against `oppDefense`: its best attack stat, cut by that Armor after penetration. */
 export function damagePerTurn(s: Stats, oppDefense: number): number {
   const phys = s.pAtk * defenseMultiplier(penetrate(oppDefense, s.pPenPct, s.pPen));
   const mag = s.mAtk * defenseMultiplier(penetrate(oppDefense, s.mPenPct, s.mPen));
   return Math.max(phys, mag);
 }
 
-/** A fighter's value against a side with `oppDefense`: sqrt(Health x damage per turn after that Defense) x its factor. */
+/** A fighter's value against a side with `oppDefense`: sqrt(Health x damage per turn after that Armor) x its factor. */
 export function fighterValue(f: Fighter, oppDefense: number): number {
   return Math.sqrt(Math.max(0, f.stats.health * damagePerTurn(f.stats, oppDefense))) * (f.factor ?? 1);
 }
 
-/** A group's Defense as the other side meets it: its members' Defense, weighted by their Health. */
+/** A group's Armor as the other side meets it: its members' Armor, weighted by their Health. */
 export function groupDefense(g: Fighter[]): number {
   const w = g.reduce((s, f) => s + f.stats.health * (f.weight ?? 1), 0);
   return w ? g.reduce((s, f) => s + f.stats.defense * f.stats.health * (f.weight ?? 1), 0) / w : 0;
@@ -71,7 +71,7 @@ export function groupPower(g: Fighter[], oppDefense: number): number {
   return g.reduce((t, f) => t + (f.weight ?? 1) * fighterValue(f, oppDefense) ** (2 / k), 0) ** k;
 }
 
-/** How much stronger `a` is than `b`: the ratio of their powers, each against the other's Defense. 1 = even. */
+/** How much stronger `a` is than `b`: the ratio of their powers, each against the other's Armor. 1 = even. */
 export function powerRatio(a: Fighter[], b: Fighter[]): number {
   const pa = groupPower(a, groupDefense(b));
   const pb = groupPower(b, groupDefense(a));
@@ -262,7 +262,7 @@ export const duelLevel = (foe: Fighter[]) => solveLevel((L) => {
   return p.reduce((s, f) => s + Math.log(powerRatio([f], foe)), 0) / p.length;
 });
 
-/** How many `unit` fighters `f` is worth: n with n^k x v_unit^2 = v_f^2, each valued against the other's Defense. */
+/** How many `unit` fighters `f` is worth: n with n^k x v_unit^2 = v_f^2, each valued against the other's Armor. */
 export const worth = (f: Fighter, unit: Fighter) =>
   (fighterValue(f, unit.stats.defense) / fighterValue(unit, f.stats.defense)) ** (2 / GUILD.strength.numbersExponent);
 
@@ -288,7 +288,7 @@ export interface QuestLike {
   type?: QuestType;
 }
 
-/** Against what Defense a mixed band's members are weighed against each other in splitUp (a party's in mid-game). */
+/** Against what Armor a mixed band's members are weighed against each other in splitUp (a party's in mid-game). */
 const SPLIT_DEFENSE = 100;
 
 /**

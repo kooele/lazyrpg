@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { gainFor, incomeFor } from '../game/campaign';
 import { penLine, statText } from '../game/battle';
 import { MAX_PARTY_SIZE, SKILLS, xpToNext } from '../data/content';
-import { FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, SCHEDULES, foodOfQuality, foodQuality, isResidence, type Activity, type Schedule, type CityLodging, type FoodTier, oddJobsGold, trainingXp } from '../data/guild';
+import { FOOD_TIERS, GUILD, INN_TIERS, LODGING_QUALITY, RINGS, SCHEDULES, foodOfQuality, foodQuality, isResidence, type Activity, type Schedule, type CityLodging, type FoodTier, minorQuestsPay, trainingXp } from '../data/guild';
 import { TRAITS } from '../data/traits';
 import type { Character, GameState } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
@@ -21,7 +21,7 @@ import { travellers } from '../game/travel';
 import { MEMBER_LABEL, memberColor, cityHeader, memberKind, memberStatus } from '../ui/hud';
 import { COLORS, HEIGHT, ScrollList, Tooltip, WIDTH, button, confirmDialog, figure, panel, setupCamera, talentTag, text, toast, traitTag, clearScene } from '../ui/widgets';
 import { asKnown, traitMult, traitsWith } from '../game/traits';
-import { armorName, figureKit, gearName, weaponName, weaponOf } from '../game/gear';
+import { armorName, figureKit, gearName, gearSkills, weaponName } from '../game/gear';
 import { hasWealth, nextUpgrade, onOrder, pendingUpgrade, wealthWord } from '../game/wealth';
 import { orderEtas } from '../game/smithy';
 
@@ -354,10 +354,13 @@ export class PartyScene extends Phaser.Scene {
 
     const st = deriveStats(c);
     const penStats = penLine(st);
-    text(this, X + 150, 166, `HP ${st.health}   MP ${st.mana}   P.Atk ${st.pAtk}   M.Atk ${st.mAtk}\nDef ${statText('defense', st.defense)}   Res ${statText('resist', st.resist)}   Move ${st.movement}${penStats ? `   ${penStats}` : ''}`, { fontSize: '13px', lineSpacing: 4 });
-    const w = weaponOf(c)!;
+    text(this, X + 150, 166, `HP ${st.health}   MP ${st.mana}   P.Atk ${st.pAtk}   M.Atk ${st.mAtk}\nArmor ${statText('defense', st.defense)}   Res ${statText('resist', st.resist)}   Move ${st.movement}${penStats ? `   ${penStats}` : ''}`, { fontSize: '13px', lineSpacing: 4 });
     talentTag(this, X + 150, 207, c, { fontSize: 11 });
-    text(this, X + 150, 226, `${weaponName(c)} · ${armorName(c)}: ${w.skills.map((s) => SKILLS[s].name).join(', ')}`, { fontSize: '12px', color: COLORS.dim, wordWrap: { width: W - 170 } });
+    // What they fight with, and the skills it brings beside the Basic Attack if they fit on the line.
+    const gearLine = `${weaponName(c)} · ${armorName(c)}`;
+    const extra = gearSkills(c).slice(1).map((s) => SKILLS[s].name).join(', ');
+    const worn = text(this, X + 150, 226, extra ? `${gearLine}: ${extra}` : gearLine, { fontSize: '12px', color: COLORS.dim });
+    if (worn.width > W - 170) worn.setText(gearLine);
     const free = freePoints(c);
     const names = c.skillIds.map((s) => SKILLS[s].name);
     const skillLine = (shown: number) => `Skill Points ${skillPoints(c) - free}/${skillPoints(c)}${free > 0 ? ` (${free} to spend)` : ''}: ${names.slice(0, shown).join(', ') || '—'}${shown < names.length ? ` +${names.length - shown} More` : ''}${bodyPoints(c) ? ` · Body ${bodyPoints(c)}` : ''}`;
@@ -647,7 +650,7 @@ export class PartyScene extends Phaser.Scene {
       `Below 100: all battle stats -1% per ${GUILD.combat.moraleStep} missing${moralePenalty(c) ? ` (now -${Math.round(moralePenalty(c) * 100)}%)` : ''}.`,
     ];
     const dayOff = moraleGainOf(c, activityMorale(c, 'dayOff').morale);
-    const work = moraleGainOf(c, activityMorale(c, 'oddJobs').morale);
+    const work = moraleGainOf(c, activityMorale(c, 'minorQuests').morale);
     if (bonded) lines.push(`Below ${C.lowMorale}: -${C.lowMoraleRelationshipPerDay} relationship a day.`);
     lines.push(c.contract?.type === 'main' ? 'At 0: nothing; you never leave.' : `At 0: they leave the party (renown -${quitRenown(c)}).`);
     lines.push(
@@ -801,7 +804,7 @@ function activityEffect(c: Character, a: Activity): string {
   if (a === 'training') return `+${gainFor(state, trainingXp(c.level))} XP a Day${morale && ` · ${morale}`}`;
   if (isWork(a) && !obedientEnoughToWork(c)) return `Needs ${GUILD.slave.workObedience} Obedience`;
   const toll = `${morale && ` · ${morale}`}${isSlave(c) ? ` · -${GUILD.slave.obediencePerWorkDay} Obedience` : ''}`;
-  if (a === 'oddJobs') return `+${incomeFor(state, Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs')))} Gold a Day${toll}`;
+  if (a === 'minorQuests') return `+${incomeFor(state, Math.round(minorQuestsPay(c.level) * traitMult(c, 'minorQuests')))} Gold a Day${toll}`;
   if (a === 'marketplace') return `Sells ${S.marketplaceItemsPerDay} Items a Day${toll}`;
   return `${morale} a Day`;
 }

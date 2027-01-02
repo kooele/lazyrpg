@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import guildJson from '../src/data/guild.json';
-import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, oddJobsGold, parseGuildConfig, trainingXp } from '../src/data/guild';
+import { FOOD_TIERS, GUILD, LODGING_QUALITY, RINGS, foodOfQuality, foodQuality, minorQuestsPay, parseGuildConfig, trainingXp } from '../src/data/guild';
 import type { Character, GameState, Quest } from '../src/data/types';
 import { createCharacter, deriveStats, freePoints, makeRng } from '../src/game/character';
 import { skillPointsForLevel } from '../src/data/content';
@@ -53,7 +53,7 @@ const goOnQuest = (s: GameState, outcome: 'victory' | 'defeat', rng = makeRng(3)
   go('city');
   return out;
 };
-const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+const start = (seed = 1): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
 /** Feed everyone exactly what they expect, so food doesn't move Morale (for tests about something else). */
 const neutralFood = (s: GameState) => {
   for (const c of s.party) s.food[c.id] = foodOfQuality(expectedQuality(c));
@@ -199,8 +199,9 @@ describe('ranks and the leaderboard', () => {
         if (d % 30 === 0) for (const p of s.guild.rivals.filter((x) => x.rank === 'A')) levels.push(p.members.reduce((a, m) => a + m.character.level, 0) / p.members.length);
       }
     }
-    expect(levels.length).toBeGreaterThan(0);
-    expect(levels.reduce((a, b) => a + b, 0) / levels.length).toBeGreaterThanOrEqual(15);
+    // How strong A rank is over the two years: each party there, each month, times its level. (The average level alone swings
+    // by two with five seeds.) Without the falloff it comes to 1,000 to 1,800; with it, 2,150 to 2,850.
+    expect(levels.reduce((a, b) => a + b, 0)).toBeGreaterThanOrEqual(1950);
   }, 45000); // a long simulation
 
   it('adventurer ranks follow level; quests and new rival parties match them', () => {
@@ -351,6 +352,8 @@ describe('ranks and the leaderboard', () => {
       const qs = Array.from({ length: 300 }, (_, i) => makeQuest(r, 1, makeRng(i + 1)));
       return qs.filter((q) => q.type === 'collect').length / qs.length;
     };
+    // Explore is for D and C rank only.
+    expect(RANKS.filter((r) => GUILD.questTypes.weights[r].explore > 0)).toEqual(['C', 'D']);
     const w = (r: 'D' | 'B') => GUILD.questTypes.weights[r].collect / Object.values(GUILD.questTypes.weights[r]).reduce((a, b) => a + b, 0);
     expect(tally('D')).toBeCloseTo(w('D'), 1);
     expect(tally('B')).toBeCloseTo(w('B'), 1);
@@ -366,7 +369,7 @@ describe('ranks and the leaderboard', () => {
     expect(objectiveOf(c).name).toBe('Collect Resources');
     const e = makeQuest('D', 1, makeRng(3), false, 'explore');
     expect(e.title).toMatch(/^Survey /);
-    expect(e.description).toContain('see 80% of the area');
+    expect(e.description).toContain('80% of the area');
     expect(objectiveOf(e).mapSize).toBe(GUILD.questTypes.explore.mapSize);
   });
 
@@ -478,29 +481,30 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it("a quest type's number picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
+  it("a quest type's number picks the group, not the skulls: the same enemies are more dangerous in a harder type", () => {
     const sc = GUILD.questTypes.threatScale;
     expect(sc.defense).toBeGreaterThan(sc.subjugation);
-    let typed = 0, raw = 0;
+    let typed = 0;
     const n = 60;
     for (let i = 0; i < n; i++) {
-      const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('B', 1, makeRng(900 + i), false, t));
-      // All within the B range (Defense's bigger wave too), give or take a group that can't quite fit...
+      const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('A', 1, makeRng(900 + i), false, t));
+      // All within the A range (Defense's bigger raid too), give or take a group that can't quite fit...
       for (const q of [subj, assault, defense]) {
-        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.B.skulls[0] - 1);
-        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.B.skulls[1] + 1);
+        expect(dangerRating(q)).toBeGreaterThanOrEqual(GUILD.quests.A.skulls[0] - 1);
+        expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.A.skulls[1] + 1);
       }
       typed += dangerRating(subj) - dangerRating(defense);
-      // ...but fought edge to edge (no type), the Defense's group is the weaker one.
-      raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...defense, type: undefined });
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
-    expect(raw / n).toBeGreaterThan(0.3);
-    // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute as many.
+    // The same few raiders are far more dangerous with a village to keep them from: a Defense sends fewer of them, or weaker ones.
+    for (const mix of [{ ogre: 3 }, { troll: 2 }, { orc: 5 }] as Record<string, number>[]) expect(questDifficulty({ mix, type: 'defense' }), JSON.stringify(mix)).toBeGreaterThan(questDifficulty({ mix, type: 'subjugation' }) + 0.5);
+    // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute about as many. (On average: each
+    // type has its own number there as well, and a troll's is low.)
     const inHideout = (mix: Record<string, number>) => questDifficulty({ mix, type: 'assault' }) - questDifficulty({ mix });
     expect(inHideout({ orc: 12 })).toBeLessThan(-0.5);
-    expect(Math.abs(inHideout({ troll: 1 }))).toBeLessThan(0.5);
+    const brutes = ['troll', 'ogre', 'hill_giant', 'minotaur', 'owlbear', 'cave_bear', 'wyvern'];
+    expect(Math.abs(brutes.reduce((a, b) => a + inHideout({ [b]: 1 }), 0) / brutes.length)).toBeLessThan(0.5);
   });
 
   it('variety: every half skull up to 10 can draw on at least three groups, at more than one location; S rank goes up to the strongest group', () => {
@@ -601,7 +605,7 @@ describe('contracts', () => {
   const contractMember = (s: GameState, level = 2): Character => {
     const a = s.guild.pool[0];
     a.character.level = level;
-    a.character.skillIds = [];
+    Object.assign(a.character, { skillIds: [], skillRanks: undefined, passiveIds: undefined });
     a.character.traits = []; // nothing that changes what they eat, heal or feel
     delete a.character.body;
     return joinParty(s, a, memberContract(openingTerms(level, 1), s.day, 1));
@@ -1264,15 +1268,15 @@ describe('contracts', () => {
     if (c.contract?.type !== 'contract') throw new Error('not a contract member');
     c.contract.endDay = 100;
     s.schedule[c.id] = 'training';
-    s.schedule[s.mainId] = 'oddJobs';
+    s.schedule[s.mainId] = 'minorQuests';
     s.gold = 1000;
     const xp = c.xp;
     const train = trainingXp(c.level);
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(c.xp).toBe(xp + train);
-    expect([1, 10, 25].map(oddJobsGold)).toEqual([11, 20, 35]);
+    expect([1, 10, 25].map(minorQuestsPay)).toEqual([11, 20, 35]);
     // The contract member lodges at the inn too (food & lodging is always included).
-    expect(s.gold).toBe(1000 + oddJobsGold(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
+    expect(s.gold).toBe(1000 + minorQuestsPay(mainCharacter(s).level) - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     // The main character goes on a quest: no Minor Quests for them that day, but the contract member still trains.
     acceptQuest(s, s.guild.board.find((x) => canTakeQuest(s, x))!.id);
     s.quest!.days = 1;
@@ -1282,7 +1286,7 @@ describe('contracts', () => {
     nightsAt(s, 'standard', 1, makeRng(1));
     expect(s.gold).toBe(gold - 2 * GUILD.inns.standard.pricePerPerson - foodCost(s));
     expect(c.xp).toBe(xp + 2 * train);
-    expect(activityOf(s, mainCharacter(s))).toBe('oddJobs');
+    expect(activityOf(s, mainCharacter(s))).toBe('minorQuests');
   });
 
   it('quests keep their group size and type through a save', () => {
@@ -1404,7 +1408,7 @@ describe('contracts', () => {
   });
 
   it('price drops 0.5% per point of missing Obedience: half price at 0', () => {
-    const c = createCharacter('P', '#3d7be0', 'sword_shield');
+    const c = createCharacter('P', '#3d7be0', 'sword');
     expect(slavePrice(c, 100)).toBe(slaveValue(c));
     expect(slavePrice(c, 0)).toBe(slaveValue(c) / 2);
     expect(slavePrice(c, 60)).toBeCloseTo(slaveValue(c) * 0.8);
@@ -1571,10 +1575,10 @@ describe('contracts', () => {
     expect(s.party.some((m) => m.id === slave.id)).toBe(false);
     // Minor Quests come in before the bills.
     const t = start();
-    t.schedule[t.mainId] = 'oddJobs';
+    t.schedule[t.mainId] = 'minorQuests';
     t.gold = 0;
     f = forecastNight(t);
-    const jobs = oddJobsGold(mainCharacter(t).level);
+    const jobs = minorQuestsPay(mainCharacter(t).level);
     expect(f.income).toBe(jobs);
     expect(f.unfed).toBe(f.upkeep > jobs);
     expect(f.shortfall).toBe(Math.max(0, f.upkeep - jobs));
@@ -1596,7 +1600,7 @@ describe('contracts', () => {
   });
 
   it('battle stats drop 1% per 5 Morale below 100 and, for slaves, 1% per 4 Obedience below 100; all multiply', () => {
-    const c = createCharacter('M', '#3d7be0', 'sword_shield');
+    const c = createCharacter('M', '#3d7be0', 'sword');
     c.morale = 100;
     expect(combatPenalty(c)).toBe(0);
     c.morale = 50;
@@ -1659,17 +1663,17 @@ describe('contracts', () => {
     const s = start();
     const slave = { ...s.guild.pool[0].character, contract: slaveContract('market', 100, 24.75) };
     s.party.push(slave);
-    s.schedule[slave.id] = 'oddJobs';
-    expect(canDoActivity(slave, 'oddJobs')).toBe(false);
+    s.schedule[slave.id] = 'minorQuests';
+    expect(canDoActivity(slave, 'minorQuests')).toBe(false);
     expect(canDoActivity(slave, 'marketplace')).toBe(false);
     expect(canDoActivity(slave, 'training')).toBe(true);
     expect(activityOf(s, slave)).toBe(restActivity(slave));
-    expect(s.schedule[slave.id]).toBe('oddJobs');
+    expect(s.schedule[slave.id]).toBe('minorQuests');
     slave.contract.obedience = 25;
-    expect(activityOf(s, slave)).toBe('oddJobs');
+    expect(activityOf(s, slave)).toBe('minorQuests');
     expect(canDoActivity(slave, 'marketplace')).toBe(true);
     // Not slaves: no Obedience needed.
-    expect(canDoActivity(mainCharacter(s), 'oddJobs')).toBe(true);
+    expect(canDoActivity(mainCharacter(s), 'minorQuests')).toBe(true);
   });
 
   it('new slaves start between 40 and 60 relationship by personality; signing a contract raises it to 25', () => {
@@ -1720,11 +1724,11 @@ describe('contracts', () => {
     const slave = { ...s.guild.pool[0].character, relationship: 50, morale: 60, traits: [], contract: slaveContract('market', 100, 50) };
     s.party.push(slave);
     neutralFood(s);
-    for (const [act, after] of [['oddJobs', 49.75], ['marketplace', 49.75], ['training', 50], ['dayOff', 50]] as const) {
+    for (const [act, after] of [['minorQuests', 49.75], ['marketplace', 49.75], ['training', 50], ['dayOff', 50]] as const) {
       slave.contract.obedience = 50;
       slave.morale = 60;
       s.schedule[slave.id] = act;
-      expect(worksToday(s, slave)).toBe(act === 'oddJobs' || act === 'marketplace');
+      expect(worksToday(s, slave)).toBe(act === 'minorQuests' || act === 'marketplace');
       nightsAt(s, 'stables', 1, makeRng(1));
       expect(slave.contract.obedience, act).toBe(after);
     }
@@ -1732,7 +1736,7 @@ describe('contracts', () => {
     slave.contract.obedience = 25;
     slave.relationship = 25;
     slave.morale = 60;
-    s.schedule[slave.id] = 'oddJobs';
+    s.schedule[slave.id] = 'minorQuests';
     const logged = s.log.length;
     nightsAt(s, 'stables', 1, makeRng(1));
     expect(slave.contract.obedience).toBe(24.75);
@@ -1749,7 +1753,7 @@ describe('contracts', () => {
       expect(lines.filter((l) => l.startsWith('Obedience -1 for fighting'))).toHaveLength(1);
       expect(lines.some((l) => /too unruly/.test(l))).toBe(from === 25);
       // The quest took the day: no work on top.
-      s.schedule[slave.id] = 'oddJobs';
+      s.schedule[slave.id] = 'minorQuests';
       expect(worksToday(s, slave)).toBe(false);
     }
     expect(fightObedience([mainCharacter(s)])).toEqual([]);

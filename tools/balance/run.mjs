@@ -5,7 +5,7 @@
 //
 // Every list flag is a comma list; the job is their cross product (see jobs.ts). Flags: name, seeds, seedStart,
 // workers, level, talent (F-S), quality (crude, common, fine, masterwork, expected), size, builds (guardian, caster,
-// archer, cleric, bruiser), foes (enemy types) and count (how many of each), or a plan (see jobs.ts) with its
+// archer, cleric, bruiser, and TRIAL_BUILDS' such as breaker, a mace and shield), foes (enemy types) and count (how many of each), or a plan (see jobs.ts) with its
 // skulls, levelOffset, ratio, qtype and questStart. Writes tools/balance/out/<name>.json (every run, plus a summary per cell) and
 // prints the summary table.
 import { spawn } from 'node:child_process';

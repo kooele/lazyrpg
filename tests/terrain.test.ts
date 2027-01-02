@@ -22,7 +22,7 @@ import { questLooks, questMap, terrainText } from '../src/game/objective';
 import { createCharacter } from '../src/game/character';
 
 const openMap = (w = 12, h = 9): BattleMap => ({ width: w, height: h, tiles: Array.from({ length: h }, () => Array<Terrain>(w).fill('grass')) });
-const hero = (weapon = 'sword_shield', skills: string[] = []): Character => {
+const hero = (weapon = 'sword', skills: string[] = []): Character => {
   const c = createCharacter('Hero', '#ffffff', weapon, undefined);
   c.skillIds = [...c.skillIds, ...skills];
   return c;
@@ -42,7 +42,7 @@ describe('cover between tiles', () => {
   it('shelters a unit only from the side it stands on', () => {
     const map = openMap();
     setCover(map, { x: 5, y: 4 }, { x: 6, y: 4 }, 'stoneWall'); // east of (5,4)
-    const { battle, units: [a, t] } = fight(map, [{ c: hero('longbow'), at: [9, 4] }, { at: [5, 4] }]);
+    const { battle, units: [a, t] } = fight(map, [{ c: hero('bow'), at: [9, 4] }, { at: [5, 4] }]);
     const from = (x: number, y: number) => {
       [a.x, a.y] = [x, y];
       return battle.hitDamage(a, t, { pAtk: 1 }, 'shot');
@@ -99,7 +99,7 @@ describe('cover between tiles', () => {
 
   it('charges run round it, and rough ground takes them twice as long', () => {
     const map = openMap(8, 1);
-    const { battle, units: [u] } = fight(map, [{ c: hero('sword_shield', ['charge']), at: [0, 0] }, { at: [4, 0] }]);
+    const { battle, units: [u] } = fight(map, [{ c: hero('sword', ['charge']), at: [0, 0] }, { at: [4, 0] }]);
     const land = () => battle.chargeDestination(u, { x: 4, y: 0 }, u, SKILLS.charge);
     expect(battle.skillRange(u, SKILLS.charge)).toBe(3);
     expect(land()).toEqual({ x: 3, y: 0 });
@@ -111,7 +111,7 @@ describe('cover between tiles', () => {
     // With room beside the wall it goes round the end.
     const wide = openMap(8, 5);
     setCover(wide, { x: 2, y: 2 }, { x: 3, y: 2 }, 'stoneWall');
-    const w = fight(wide, [{ c: hero('sword_shield', ['charge']), at: [2, 2] }, { at: [4, 2] }]);
+    const w = fight(wide, [{ c: hero('sword', ['charge']), at: [2, 2] }, { at: [4, 2] }]);
     const path = w.battle.chargePath(w.units[0], { x: 4, y: 2 }, w.units[0], SKILLS.charge)!;
     expect(path.length).toBeGreaterThan(1);
     let at: Point = w.units[0];
@@ -161,6 +161,7 @@ describe('high ground', () => {
   it('hits harder downhill and softer uphill; a slope is neither', () => {
     const map = plateau();
     const { battle, units: [a, t] } = fight(map, [{ at: [6, 0] }, { at: [5, 0] }]);
+    a.stats.defense = t.stats.defense = 0; // (nothing rounded off first)
     const down = battle.hitDamage(a, t, { pAtk: 1 });
     const up = battle.hitDamage(t, a, { pAtk: 1 });
     const open = battle.onOpenGround(() => battle.hitDamage(a, t, { pAtk: 1 }));
@@ -231,7 +232,7 @@ describe('the AI and the ground', () => {
   it('counts what cover takes off a shooter\'s threat, not a melee fighter\'s (it can come round)', () => {
     const map = openMap();
     setCover(map, { x: 3, y: 4 }, { x: 4, y: 4 }, 'stoneWall');
-    const bow = fight(map, [{ at: [3, 4] }, { c: hero('longbow'), at: [8, 4] }]);
+    const bow = fight(map, [{ at: [3, 4] }, { c: hero('bow'), at: [8, 4] }]);
     const [u] = bow.units;
     expect(threatAt(bow.battle, u, { x: 3, y: 4 })).toBeCloseTo(threatAt(bow.battle, u, { x: 3, y: 5 }) * (1 - STAT_CONFIG.cover.heavy.shots), 0);
     const sword = fight(map, [{ at: [3, 4] }, { at: [6, 4] }]);
@@ -242,8 +243,9 @@ describe('the AI and the ground', () => {
     const map = openMap(12, 5);
     setCover(map, { x: 4, y: 3 }, { x: 3, y: 3 }, 'stoneWall');
     const bandit = makeEnemy('poacher', 8, makeRng(2));
-    const { battle, units: [, foe] } = fight(map, [{ c: hero('longbow'), at: [0, 3] }, { c: bandit, at: [6, 2] }]);
+    const { battle, units: [, foe] } = fight(map, [{ c: hero('bow'), at: [0, 3] }, { c: bandit, at: [6, 2] }]);
     battle.endPhase();
+    foe.cooldowns = { snare: 3 }; // (standing still, it would set a snare and shoot)
     expect(planTurn(battle, foe).moveTo).toEqual({ x: 4, y: 3 });
   });
 
@@ -252,7 +254,7 @@ describe('the AI and the ground', () => {
       const rng = makeRng(i + 3);
       const map = generateMap(rng, 18, 18, SIDES[i % 4], land);
       const foes = ['bandit', 'zombie', 'grey_wolf', 'goblin'].map((t) => makeEnemy(t, ENEMIES[t].level, rng));
-      const mine = [hero(), hero('longbow'), hero('staff', ['fireball'])];
+      const mine = [hero(), hero('bow'), hero('staff', ['fireball'])];
       const ps = deploymentTiles(map, 'player', 3);
       const es = deploymentTiles(map, 'enemy', 4);
       const battle = new Battle(map, [...mine.map((c, j) => makeUnit(c, 'player', ps[j])), ...foes.map((c, j) => makeUnit(c, 'enemy', es[j]))], rng);
@@ -466,7 +468,7 @@ describe('which landscape where', () => {
 
   it('a quest is fought where it is: the place itself, its village\'s country, or its enemies\' kind of hideout', () => {
     const quest = (type: 'subjugation' | 'defense' | 'assault', place: string, foe = 'bandit') => ({ type, place, mix: { [foe]: 3 } });
-    expect(questLooks(quest('subjugation', 'kestrelFord'))).toEqual(['river']);
+    expect(questLooks(quest('subjugation', 'willowFord'))).toEqual(['river']);
     expect(terrainText(quest('subjugation', 'millbrook'))).toBe('Farmland or River Crossing');
     expect(questLooks(quest('defense', 'ashfordMine'))).toEqual(regionNode('ashfordMine').around);
     expect(questLooks(quest('assault', 'sewers'))).toEqual(['sewers']);

@@ -1,6 +1,6 @@
 // Rival parties as full adventurers: pay and cuts into their own wealth, gear upgrades, real level-ups, saves.
 import { describe, expect, it } from 'vitest';
-import { GUILD, oddJobsGold } from '../src/data/guild';
+import { GUILD, minorQuestsPay } from '../src/data/guild';
 import type { Character, GameState, RivalMember, RivalParty } from '../src/data/types';
 import { createCharacter, freePoints, makeRng } from '../src/game/character';
 import { buySlave, marketDay, newCampaign, sellSlave } from '../src/game/city';
@@ -16,7 +16,7 @@ import { resolveShowmatch, showmatchCheck } from '../src/game/showmatch';
 import { takeReveals } from '../src/game/traits';
 import { wealthOf } from '../src/game/wealth';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 describe('rival parties', () => {
   it('are made of full adventurers with talents, skills, gear, wealth and a personality', () => {
@@ -128,7 +128,7 @@ describe('how rival parties live', () => {
     away.health = 60;
     rivalDay(s, p, new Set([away.id]), () => 0.99, quiet);
     expect([worker, hurt, low, away].map((c) => [healthOf(c), moraleOf(c)])).toEqual([[100, 97], [75, 100], [100, 75], [65, 100]]);
-    expect(p.gold).toBe(1000 + oddJobsGold(8) - 4 * (GUILD.food.common.pricePerPerson + GUILD.inns.standard.pricePerPerson));
+    expect(p.gold).toBe(1000 + minorQuestsPay(8) - 4 * (GUILD.food.common.pricePerPerson + GUILD.inns.standard.pricePerPerson));
   });
 
   it('a slave\'s Obedience moves toward what their personality gives, and one at 0 Morale walks free', () => {
@@ -326,7 +326,7 @@ describe('how rival parties live', () => {
     let full = 0;
     let all = 0;
     for (const seed of [1, 2]) {
-      const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(seed));
+      const s = newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(seed));
       const rng = makeRng(seed * 7);
       for (let d = 0; d < 240; d++) {
         s.day += 1;
@@ -393,23 +393,6 @@ describe('how rival parties live', () => {
     expect(rel(100, 0, 0, 0, 0)).toBe(60);
     expect(rel(40, 40, 40)).toBe(40);
     expect(rel(0, 0)).toBe(0);
-  });
-
-  it('rival parties in a save from before they had gold and a leader get them', () => {
-    const s = start();
-    const raw = JSON.parse(serializeSave(s));
-    for (const p of raw.guild.rivals) {
-      delete p.gold;
-      delete p.slavers;
-      delete p.leader;
-    }
-    const r = parseSave(JSON.stringify(raw));
-    if (!r.ok) throw new Error(r.error);
-    expect(r.state.guild.rivals[0]).not.toHaveProperty('gold');
-    expect(leaderOf(r.state.guild.rivals[0])).toBeDefined();
-    r.state.day += 1;
-    simulateGuildDay(r.state, makeRng(3));
-    expect(r.state.guild.rivals.every((p) => p.gold !== undefined && p.members.some((m) => m.character.id === p.leader))).toBe(true);
   });
 
   it('they refuse a showmatch while their lineup averages more than a 10% battle penalty', () => {

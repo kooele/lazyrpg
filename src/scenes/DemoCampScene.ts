@@ -5,8 +5,8 @@ import type { Character } from '../data/types';
 import { bodyPoints, deriveStats, freePoints, skillPoints } from '../game/character';
 import { LANDS } from '../data/lands';
 import { DEMO_LEVELS, DEMO_PARTY_SIZE, MOB_MULTIPLIER, autoMultiplier, newDemo, partyChanged, requireDemo, setDemoLevel, stepDemoLand } from '../game/demo';
-import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, figure, fittedList, panel, talentTag, text, traitTag, setupCamera, clearScene } from '../ui/widgets';
-import { figureKit, weaponName, weaponOf } from '../game/gear';
+import { COLORS, hex, HEIGHT, WIDTH, button, circle, confirmDialog, fitLine, figure, fittedList, panel, talentTag, text, traitTag, setupCamera, clearScene } from '../ui/widgets';
+import { figureKit, gearSkills, weaponName } from '../game/gear';
 
 /** Quick Battle (demo) camp: recruit, customize and dismiss up to 4 Adventurers, pick their level, then fight. */
 export class DemoCampScene extends Phaser.Scene {
@@ -145,14 +145,13 @@ export class DemoCampScene extends Phaser.Scene {
     const lines = [
       `HP ${stats.health}   MP ${stats.mana}`,
       `P.Atk ${stats.pAtk}   M.Atk ${stats.mAtk}`,
-      `Def ${statText('defense', stats.defense)}   Move ${stats.movement}`,
+      `Armor ${statText('defense', stats.defense)}   Move ${stats.movement}`,
       `Res ${statText('resist', stats.resist)}`,
     ];
     text(this, x + 14, y + 108, lines.join('\n'), { fontSize: '13px', lineSpacing: 3 });
-    const weapon = weaponOf(c)!;
     text(this, x + 14, y + 192, 'Weapon', { color: COLORS.dim, fontSize: '12px' });
-    text(this, x + 14, y + 207, weaponName(c), { fontSize: '15px' });
-    text(this, x + 14, y + 226, weapon.skills.map((s) => SKILLS[s].name).join(', '), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 188 } });
+    fitLine(text(this, x + 14, y + 207, weaponName(c), { fontSize: '15px' }), 188, weaponName(c, true));
+    text(this, x + 14, y + 226, gearSkills(c).map((s) => SKILLS[s].name).join(', '), { fontSize: '12px', color: COLORS.dim, wordWrap: { width: 188 } });
     text(this, x + 14, y + 266, `Skill Points ${skillPoints(c) - freeSlots}/${skillPoints(c)}${bodyPoints(c) ? ` (${bodyPoints(c)} in Body)` : ''}`, { color: COLORS.dim, fontSize: '12px' });
     // Bullets down to the "points to spend" line: at most 3 lines (4 when there's nothing to spend), then "+N more".
     fittedList(this, x + 14, y + 282, c.skillIds.map((s) => SKILLS[s].name), freeSlots > 0 ? 3 : 4, { fontSize: '14px', lineSpacing: 2, wordWrap: { width: 188 } },

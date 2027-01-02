@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { BASIC_SKILLS, PASSIVE_SKILLS, SKILLS, TREE_SKILLS, WEAPONS } from '../src/data/content';
+import { BASIC_SKILLS, OFFHANDS, PASSIVE_SKILLS, SKILLS, TREE_SKILLS, WEAPONS } from '../src/data/content';
 import { SKILL_ICONS, WEAPON_SKILL_ICONS, allSkillIcons, skillIcon, skillIconKey, skillIconSvg } from '../src/art/skillIcons';
 
 describe('skill icons', () => {
   it('every skill an adventurer can have has an icon (weapon skills as each weapon draws them)', () => {
     const missing: string[] = [];
     for (const id of [...TREE_SKILLS, ...PASSIVE_SKILLS, ...BASIC_SKILLS]) if (!skillIcon(id)) missing.push(id);
+    for (const o of Object.values(OFFHANDS)) for (const id of o.skills) if (!skillIcon(id)) missing.push(`${id} (${o.id})`);
     for (const w of Object.values(WEAPONS)) for (const id of w.skills) if (!skillIcon(id, w.id)) missing.push(`${id} (${w.id})`);
     expect(missing).toEqual([]);
   });

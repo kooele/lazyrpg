@@ -1,4 +1,5 @@
 // Headless battles for balance work: an AI-played party against a quest's enemies, on random maps, seeded.
+import { GUILD } from '../../src/data/guild';
 import type { Look } from '../../src/data/lands';
 import type { Character, QualityId, QuestType, Talent } from '../../src/data/types';
 import { runAiTurn } from '../../src/game/ai';
@@ -59,6 +60,7 @@ export interface RunResult {
 /** What losing all of the party's Health costs, as a share of a won quest's value. */
 export const HEALTH_WEIGHT = 0.5;
 
+/** Rounds after which a simulated battle is called off. */
 export const ROUND_CAP = 40;
 
 /**
@@ -90,7 +92,9 @@ export function buildParty(p: PartySpec, rng?: Rng): Character[] {
 /** One battle, AI on both sides, the party playing together (tactics.ts). */
 export function runBattle(party: PartySpec, quest: QuestSpec, seed: number): RunResult {
   const rng = makeRng(seed);
-  const map = generateMap(rng);
+  // A fight in the open is one on the road in the game: on a map that size.
+  const size = GUILD.travel.encounters.mapSize;
+  const map = generateMap(rng, size, size);
   const members = buildParty(party, rng);
   const generated = generateMix(quest.mix, rng);
   const pSpots = deploymentTiles(map, 'player', members.length);

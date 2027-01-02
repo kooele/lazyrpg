@@ -2,12 +2,12 @@
 // upgrading their own gear at the Smithy, one quality at a time (guild.json wealth). The number is hidden: the game
 // shows only its tier (Destitute to Rich). Out of work in the guild hall, they live on Minor Quests and pay their own
 // food and lodging, as their tier affords. Pure logic (no Phaser).
-import { ARMORS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
-import { GUILD, oddJobsGold, type WealthTier } from '../data/guild';
+import { GEAR_DEFS, QUALITIES, SMITHY, WEAPONS } from '../data/content';
+import { GUILD, minorQuestsPay, type WealthTier } from '../data/guild';
 import { GEAR_KINDS, type Character, type FreeAdventurer, type GameState, type GearKind, type QualityId } from '../data/types';
-import { newId, type Rng } from './character';
+import { newId, wear, type Rng } from './character';
 import { ownActivity, spendDay } from './condition';
-import { gearName } from './gear';
+import { gearName, gearPrice } from './gear';
 import { traitMult } from './traits';
 
 /** Qualities a member upgrades through, worst first. Enemy-made gear (Goblin-Made and the like) comes before Crude. */
@@ -44,7 +44,7 @@ export const wealthWord = (c: Pick<Character, 'wealth'>) => wealthTier(c).name;
 export const wealthDemand = (c: Pick<Character, 'wealth'>) => wealthTier(c).demand;
 
 /** What a day of Minor Quests brings in for `c`, before the campaign's cut (a Handy one earns double). */
-export const minorQuestsGold = (c: Character) => Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs'));
+export const minorQuestsGold = (c: Character) => Math.round(minorQuestsPay(c.level) * traitMult(c, 'minorQuests'));
 
 /** A day's food and lodging for someone of a wealth tier, at the city's prices. */
 export function livingCost(t: WealthTier): number {
@@ -61,7 +61,7 @@ export function hallDay(a: FreeAdventurer): void {
   const c = a.character;
   const act = ownActivity(c);
   spendDay(c, act, false);
-  const gold = wealthOf(c) + (act === 'oddJobs' ? minorQuestsGold(c) : 0);
+  const gold = wealthOf(c) + (act === 'minorQuests' ? minorQuestsGold(c) : 0);
   c.wealth = Math.max(0, gold - livingCost(tierOfGold(gold)));
 }
 
@@ -76,7 +76,7 @@ export interface Upgrade {
 }
 
 const makeable = (kind: GearKind, type: string) => {
-  const def = kind === 'weapon' ? WEAPONS[type] : ARMORS[type];
+  const def = GEAR_DEFS[kind][type];
   return !!def && !def.builtIn;
 };
 
@@ -91,8 +91,8 @@ function nextQuality(quality: QualityId): QualityId | null {
 export const pendingUpgrade = (state: GameState, c: Character) => state.smithyOrders.find((o) => o.owner === c.id) ?? null;
 
 /**
- * The upgrade a member is saving for: the cheaper of their own weapon's and armor's next quality (weapon first on a
- * tie), for gear the Smithy makes. Null if neither can go higher (or they have none). `skip`: kinds the party already has
+ * The upgrade a member is saving for: the cheapest of their own pieces' next quality (weapon, off hand, then armor on a
+ * tie), for gear the Smithy makes. Null if none can go higher (or they have none). `skip`: kinds the party already has
  * one on order of for them.
  */
 export function nextUpgrade(c: Character, skip: GearKind[] = []): Upgrade | null {
@@ -104,8 +104,9 @@ export function nextUpgrade(c: Character, skip: GearKind[] = []): Upgrade | null
   return best;
 }
 
-/** Kinds of gear the party has on order for a member. */
-export const onOrder = (state: GameState, c: Character): GearKind[] => state.smithyOrders.filter((o) => o.for === c.id).map((o) => o.kind);
+/** Kinds of gear the party has on order for a member (the off hand counts too if what's coming takes both hands). */
+export const onOrder = (state: GameState, c: Character): GearKind[] => state.smithyOrders.filter((o) => o.for === c.id)
+  .flatMap((o): GearKind[] => (o.kind === 'weapon' && WEAPONS[o.type].hands === 2 ? ['weapon', 'offhand'] : [o.kind]));
 
 /** The next quality up on the member's piece of `kind` (null at Masterwork, for gear the Smithy doesn't make, or none). */
 export function upgradeOf(c: Character, kind: GearKind): Upgrade | null {
@@ -113,7 +114,7 @@ export function upgradeOf(c: Character, kind: GearKind): Upgrade | null {
   if (!g || !makeable(kind, g.type)) return null;
   const quality = nextQuality(g.quality);
   if (!quality) return null;
-  return { kind, type: g.type, quality, price: QUALITIES[quality].value, ordered: !SMITHY.buyQualities.includes(quality) };
+  return { kind, type: g.type, quality, price: gearPrice(kind, g.type, quality), ordered: !SMITHY.buyQualities.includes(quality) };
 }
 
 /** Members who have personal wealth: everyone but the leader (the party's gold is theirs). */
@@ -160,5 +161,5 @@ export function wealthDay(state: GameState, rng: () => number, away: string[] = 
 
 /** Replace a member's piece of a kind with the upgraded one. */
 export function upgradeOwn(c: Character, kind: GearKind, type: string, quality: QualityId): void {
-  c[kind] = { type, quality };
+  wear(c, kind, { type, quality });
 }

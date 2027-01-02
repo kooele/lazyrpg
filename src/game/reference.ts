@@ -4,13 +4,15 @@
 // skills it plays properly.
 import { PASSIVE_SKILLS, SKILLS, maxBodyRank, passiveSlotsForLevel, skillPointsForLevel } from '../data/content';
 import type { BodyInvestment, Character, QualityId, StatKey, Talent, Talents } from '../data/types';
-import { rankOf, setRank, unmetNeeds } from './character';
+import { fitsWeapon, rankOf, setRank, unmetNeeds } from './character';
 import { gear } from './gear';
 import { talentStats } from './talent';
 
 export interface Build {
   id: string;
   weapon: string;
+  /** What goes with a one-handed weapon. */
+  offhand?: string;
   armor: string;
   /** Skill picks in order: a skill's first appearance learns it, each later one raises its rank (up to its max). */
   skills: string[];
@@ -19,57 +21,88 @@ export interface Build {
   /** Body tab investment, in order of preference (each stat up to its cap). */
   body: StatKey[];
   /**
-   * The talent spread a player would train for this role, averaging B (growth 1.2): front liners high in Health and
-   * Defense, damage dealers high in their attack stat and Mana.
+   * The talent spread a player would train for this role, averaging B (growth 1.2): front liners high in Health,
+   * damage dealers in their attack stat.
    */
   talents: Talents;
 }
 
-const FRONT: Talents = { health: 'A', defense: 'A', pAtk: 'B', resist: 'B', mana: 'C', mAtk: 'C' };
-const PHYSICAL: Talents = { pAtk: 'A', mana: 'A', health: 'B', defense: 'B', resist: 'C', mAtk: 'C' };
-const MAGICAL: Talents = { mAtk: 'A', mana: 'A', health: 'B', resist: 'B', defense: 'C', pAtk: 'C' };
+const FRONT: Talents = { health: 'A', pAtk: 'B', mana: 'B', mAtk: 'C' };
+const PHYSICAL: Talents = { pAtk: 'A', health: 'B', mana: 'B', mAtk: 'C' };
+const MAGICAL: Talents = { mAtk: 'A', mana: 'B', health: 'B', pAtk: 'C' };
 
 export const BUILDS: Record<string, Build> = {
   guardian: {
-    id: 'guardian', weapon: 'sword_shield', armor: 'plate',
-    skills: ['engage', 'double_strike', 'charge', 'tough_it_out', 'double_strike', 'execute', 'power_strike', 'charge', 'blitz',
-      'double_strike', 'charge', 'tough_it_out', 'execute', 'kick', 'kick', 'kick'],
-    passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will'],
-    body: ['health', 'defense', 'pAtk'], talents: FRONT,
+    id: 'guardian', weapon: 'sword', offhand: 'shield', armor: 'plate',
+    skills: ['engage', 'double_strike', 'charge', 'parry', 'tough_it_out', 'double_strike', 'execute', 'blade_dance', 'charge', 'single_combat', 'blitz',
+      'double_strike', 'charge', 'tough_it_out', 'kick', 'kick', 'kick'],
+    passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
+    body: ['health', 'pAtk', 'mana'], talents: FRONT,
   },
   caster: {
-    id: 'caster', weapon: 'staff', armor: 'leather',
-    skills: ['ignite', 'freeze', 'fireball', 'iceblast', 'arcane_bolt', 'ignite', 'sonic_boom', 'arcane_bolt', 'lightning_strike', 'freeze',
-      'arcane_pulse', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze', 'draft'],
-    passives: ['mana_core', 'soul_reaper', 'mana_burn'],
+    id: 'caster', weapon: 'staff', armor: 'cloth',
+    skills: ['ignite', 'magic_bolt', 'fireball', 'iceblast', 'freeze', 'arcane_bolt', 'ignite', 'focus', 'arcane_bolt', 'lightning_strike', 'meditate',
+      'freeze', 'explosion_spell', 'ignite', 'arcane_bolt', 'freeze'],
+    passives: ['mana_core', 'soul_reaper', 'amplify', 'afflictor'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   archer: {
-    id: 'archer', weapon: 'longbow', armor: 'leather',
-    skills: ['double_strike', 'execute', 'double_strike', 'pocket_sand', 'power_strike', 'double_strike', 'in_the_zone', 'execute', 'hit_and_run'],
-    passives: ['scout', 'serial', 'soul_reaper'],
+    id: 'archer', weapon: 'bow', armor: 'leather',
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'snap_shot', 'scatter', 'hit_and_run', 'in_the_zone', 'light_feet', 'double_strike', 'shadow_step'],
+    passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
     body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
   cleric: {
-    id: 'cleric', weapon: 'crystal', armor: 'leather',
-    skills: ['heal', 'cleanse', 'protection', 'heal', 'barrier', 'smite', 'emergency_heal', 'arcane_bolt', 'heal', 'arcane_bolt', 'ignite',
-      'arcane_bolt', 'ignite', 'ignite'],
-    passives: ['mana_core', 'iron_will', 'bloodlust'],
+    id: 'cleric', weapon: 'staff', armor: 'cloth',
+    skills: ['heal', 'magic_bolt', 'protection', 'shared_light', 'barrier', 'heal', 'smite', 'meditate', 'emergency_heal', 'heal', 'gentle_hand', 'cleanse', 'magic_bolt',
+      'magic_bolt', 'ignite', 'ignite'],
+    passives: ['mana_core', 'iron_will', 'bloodlust', 'surge'],
     body: ['mAtk', 'mana', 'health'], talents: MAGICAL,
   },
   warrior: {
-    id: 'warrior', weapon: 'sword_shield', armor: 'leather', talents: FRONT,
-    skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'power_strike', 'charge',
-      'double_strike', 'charge', 'kick', 'tough_it_out', 'execute', 'kick'],
-    passives: ['fighting_spirit', 'bloodlust', 'iron_will'],
-    body: ['health', 'pAtk', 'defense'],
+    id: 'warrior', weapon: 'sword', offhand: 'shield', armor: 'leather', talents: FRONT,
+    skills: ['kick', 'double_strike', 'engage', 'charge', 'double_strike', 'tough_it_out', 'execute', 'charge',
+      'double_strike', 'charge', 'kick', 'tough_it_out', 'parry', 'kick'],
+    passives: ['fighting_spirit', 'bloodlust', 'iron_will', 'tooth_for_tooth'],
+    body: ['health', 'pAtk', 'mana'],
   },
   bruiser: {
     id: 'bruiser', weapon: 'greatsword', armor: 'mail',
-    skills: ['double_strike', 'kick', 'charge', 'double_strike', 'execute', 'sucker_punch', 'power_strike', 'charge', 'in_the_zone',
-      'brutalize', 'double_strike', 'charge', 'execute', 'kick', 'kick'],
-    passives: ['bloodlust', 'fighting_spirit', 'soul_reaper'],
-    body: ['pAtk', 'health', 'defense'], talents: PHYSICAL,
+    skills: ['greatsword_cleave', 'kick', 'greatsword_cleave', 'wind_up', 'execute', 'charge', 'kick', 'whirlwind', 'greatsword_cleave', 'room_to_swing',
+      'sucker_punch', 'charge', 'blitz', 'tough_it_out', 'kick', 'tough_it_out'],
+    passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
+  },
+};
+
+/** Builds off the usual party, to try a weapon out in the simulations (`--builds`). */
+export const TRIAL_BUILDS: Record<string, Build> = {
+  breaker: {
+    id: 'breaker', weapon: 'mace', offhand: 'shield', armor: 'plate',
+    skills: ['mace_sunder', 'charge', 'engage', 'concuss', 'mace_sunder', 'tough_it_out', 'concussive_slam', 'earthshaker', 'charge', 'deep_dents', 'mace_sunder',
+      'kick', 'blitz', 'charge', 'kick', 'tough_it_out', 'kick'],
+    passives: ['fighting_spirit', 'tooth_for_tooth', 'iron_will', 'bloodlust'],
+    body: ['health', 'pAtk', 'mana'], talents: FRONT,
+  },
+  lancer: {
+    id: 'lancer', weapon: 'spear', armor: 'mail',
+    skills: ['power_strike', 'charge', 'butt_strike', 'power_strike', 'circle_swing', 'charge', 'impale', 'power_strike', 'keep_away', 'blitz', 'tough_it_out',
+      'kick', 'charge', 'kick', 'tough_it_out', 'kick'],
+    passives: ['bloodlust', 'fighting_spirit', 'soul_reaper', 'iron_will'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
+  },
+  rogue: {
+    id: 'rogue', weapon: 'dagger', offhand: 'dagger', armor: 'leather',
+    skills: ['backstab', 'sidestep', 'flicker_strike', 'backstab', 'dagger_poisoned_blade', 'hit_and_run', 'in_the_zone', 'flicker_strike', 'rhythm', 'backstab',
+      'kick', 'sucker_punch', 'pocket_sand', 'kick', 'kick'],
+    passives: ['bloodlust', 'soul_reaper', 'serial', 'fighting_spirit'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
+  },
+  marksman: {
+    id: 'marksman', weapon: 'bow', armor: 'leather',
+    skills: ['double_strike', 'pocket_sand', 'double_strike', 'aim', 'piercing_shot', 'hit_and_run', 'in_the_zone', 'steady', 'double_strike', 'shadow_step'],
+    passives: ['scout', 'serial', 'soul_reaper', 'bloodlust'],
+    body: ['pAtk', 'health', 'mana'], talents: PHYSICAL,
   },
 };
 
@@ -88,7 +121,7 @@ let serial = 0;
  * build's own spread (average B); a grade gives every stat that grade.
  */
 export function buildCharacter(buildId: string, level: number, talent: Talent | 'profile', quality: QualityId): Character {
-  const b = BUILDS[buildId];
+  const b = BUILDS[buildId] ?? TRIAL_BUILDS[buildId];
   if (!b) throw new Error(`Unknown build ${buildId}`);
   let points = skillPointsForLevel(level);
   // Passives first (a skill point each, one per slot the level has opened).
@@ -100,7 +133,7 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
   const c: Pick<Character, 'skillIds' | 'skillRanks'> = { skillIds: [] };
   for (const id of b.skills) {
     if (points <= 0) break;
-    if (!SKILLS[id]) throw new Error(`Build ${buildId}: unknown skill ${id}`);
+    if (!SKILLS[id] || !fitsWeapon({ weapon: gear(b.weapon) }, id)) throw new Error(`Build ${buildId}: no skill ${id} with a ${b.weapon}`);
     if (SKILLS[id].level > level) continue;
     const rank = rankOf(c, id);
     if (!rank) {
@@ -125,6 +158,7 @@ export function buildCharacter(buildId: string, level: number, talent: Talent | 
     level,
     xp: 0,
     weapon: gear(b.weapon, quality),
+    offhand: b.offhand ? gear(b.offhand, quality) : null,
     armor: gear(b.armor, quality),
     skillIds: c.skillIds,
     ...(c.skillRanks ? { skillRanks: c.skillRanks } : {}),

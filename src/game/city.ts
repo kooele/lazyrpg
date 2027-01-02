@@ -2,8 +2,8 @@
 // Pure logic (no Phaser): scenes call these and show the messages they return.
 import { MAX_PARTY_SIZE } from '../data/content';
 import { BATTLE_HOURS, DAWN } from '../data/region';
-import { GUILD, isResidence, oddJobsGold, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
-import { RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
+import { GUILD, isResidence, minorQuestsPay, trainingXp, type CityLodging, type FoodTier, type InnTier, type Ring } from '../data/guild';
+import { GEAR_KINDS, RANKS, SPECIAL_QUEST_TYPES, type CampaignSettings, type Character, type ContractTerms, type GameState, type Item, type Offer, type Quest, type ResidenceLoan } from '../data/types';
 import { ENEMY_GROUPS, LOOT } from '../data/enemies';
 import { dangerRating, makeQuest, postQuests, questBlock, questFought } from './board';
 import { OBJECTIVES, failShortfall, payoutShare } from './objective';
@@ -544,14 +544,14 @@ function battleSpoils(state: GameState, outcome: 'victory' | 'left' | 'defeat', 
     const sum = (k: Item['kind']) => loot.filter((i) => i.kind === k).reduce((t, i) => t + itemValue(i), 0);
     const materials = list((k) => k === 'material');
     const trophyList = list((k) => k === 'trophy');
-    const essences = list((k) => k === 'crystal');
-    const gear = list((k) => k === 'weapon' || k === 'armor');
-    const valuables = list((k) => k === 'junk');
+    const essences = list((k) => k === 'essence');
+    const gear = list((k) => (GEAR_KINDS as readonly string[]).includes(k));
+    const valuables = list((k) => k === 'valuable');
     if (trophyList) lines.push(`Trophies: ${trophyList}. Turn them in at the city gate (${sum('trophy')} gold).`);
     if (materials) lines.push(`Materials: ${materials} (to sell at the Marketplace: ${sum('material')} gold).`);
-    if (essences) lines.push(`Essences: ${essences} (to use on members in Equipment for ${loot.reduce((t, i) => t + itemXp(i), 0)} XP in all, or sell for ${sum('crystal')} gold).`);
-    if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('junk')} gold).`);
-    if (gear) lines.push(`Gear: ${gear} (fits nobody in the party; to sell at the Marketplace: ${sum('weapon') + sum('armor')} gold).`);
+    if (essences) lines.push(`Essences: ${essences} (to use on members in Equipment for ${loot.reduce((t, i) => t + itemXp(i), 0)} XP in all, or sell for ${sum('essence')} gold).`);
+    if (valuables) lines.push(`Valuables: ${valuables} (to sell at the Marketplace: ${sum('valuable')} gold).`);
+    if (gear) lines.push(`Gear: ${gear} (fits nobody in the party; to sell at the Marketplace: ${GEAR_KINDS.reduce((n, k) => n + sum(k), 0)} gold).`);
   }
   return lines;
 }
@@ -617,7 +617,7 @@ export function resolveQuest(
   if (haul.length) {
     gainItems(state, haul);
     const list = (xs: Item[]) => stacks(xs).map((x) => `${itemName(x.item)}${x.count > 1 ? ` ×${x.count}` : ''}`).join(', ');
-    const relics = haul.filter((i) => i.kind === 'crystal');
+    const relics = haul.filter((i) => i.kind === 'essence');
     const goods = haul.filter((i) => !relics.includes(i));
     if (goods.length) lines.push(`${type === 'treasure' ? 'Found' : 'Extras kept'}: ${list(goods)}, ${type === 'treasure' ? 'valuables' : 'materials'} worth ${goods.reduce((sum, i) => sum + itemValue(i), 0)} gold (to sell at the Marketplace).`);
     for (const i of relics) lines.push(`The relic: ${itemName(i)} (an essence: ${itemXp(i)} XP for a member in Equipment, or ${itemValue(i)} gold at the Marketplace).`);
@@ -1080,7 +1080,7 @@ function runSchedule(state: GameState, away: string[]): string[] {
     if (act === 'training') {
       const levels = grantXp(c, traitXp(c, gainFor(state, trainingXp(c.level))));
       if (levels > 0) out.push(`${c.name} reached level ${c.level} through training! +${levels} skill point${levels > 1 ? 's' : ''}.`);
-    } else if (act === 'oddJobs') state.gold += incomeFor(state, Math.round(scaleByTraits(c, 'oddJobs', oddJobsGold(c.level))));
+    } else if (act === 'minorQuests') state.gold += incomeFor(state, Math.round(scaleByTraits(c, 'minorQuests', minorQuestsPay(c.level))));
     (done[act] ??= []).push(c.name);
   }
   const parts = Object.entries(done).map(([a, names]) => `${ACTIVITY_INFO[a as keyof typeof ACTIVITY_INFO].name}: ${names.join(', ')}`);
@@ -1203,8 +1203,8 @@ export interface NightForecast {
 export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): NightForecast {
   const day = state.day + 1;
   const { night, away } = tonight(state);
-  const { oddJobs, marketplace } = dayIncome(state);
-  const income = oddJobs.gold + marketplace.gold;
+  const { minorQuests, marketplace } = dayIncome(state);
+  const income = minorQuests.gold + marketplace.gold;
   const food = foodCost(state, night, away);
   const lodging = lodgingCost(state, night, away);
   const inn = opts.inn ? innCost(state, away) : 0;
@@ -1262,21 +1262,21 @@ export function forecastNight(state: GameState, opts: { inn?: boolean } = {}): N
 }
 
 /**
- * What the party earns at the next End Day: Minor Quests (oddJobsGold each) and the Marketplace (the items at the top of
+ * What the party earns at the next End Day: Minor Quests (minorQuestsPay each) and the Marketplace (the items at the top of
  * the sale list that today's sellers will sell), with who earns it.
  */
 export function dayIncome(state: GameState): {
-  oddJobs: { names: string[]; gold: number };
+  minorQuests: { names: string[]; gold: number };
   marketplace: { names: string[]; items: number; gold: number };
 } {
   const { away } = tonight(state);
   const home = scheduledMembers(state, away);
   const doing = (a: string) => home.filter((c) => activityOf(state, c, away) === a);
-  const jobs = doing('oddJobs');
+  const jobs = doing('minorQuests');
   const sellers = doing('marketplace');
   const sales = stallSales(state, sellers);
   return {
-    oddJobs: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + incomeFor(state, Math.round(oddJobsGold(c.level) * traitMult(c, 'oddJobs'))), 0) },
+    minorQuests: { names: jobs.map((c) => c.name), gold: jobs.reduce((s, c) => s + incomeFor(state, Math.round(minorQuestsPay(c.level) * traitMult(c, 'minorQuests'))), 0) },
     marketplace: { names: sellers.map((c) => c.name), items: sales.reduce((n, x) => n + x.items.length, 0), gold: incomeFor(state, sales.reduce((g, x) => g + x.value, 0)) },
   };
 }
@@ -1303,12 +1303,12 @@ export interface Finances {
 }
 
 export function finances(state: GameState): Finances {
-  const { oddJobs, marketplace } = dayIncome(state);
+  const { minorQuests, marketplace } = dayIncome(state);
   const { night, away } = tonight(state);
   const fed = boarders(state).filter((c) => !onTheRoad(state, night, away).includes(c));
   const lodged = cityBoarders(state, night, away);
   const income: FinanceLine[] = [
-    { label: 'Minor Quests', detail: oddJobs.names.length ? oddJobs.names.join(', ') : 'Nobody', amount: oddJobs.gold },
+    { label: 'Minor Quests', detail: minorQuests.names.length ? minorQuests.names.join(', ') : 'Nobody', amount: minorQuests.gold },
     {
       label: 'Marketplace',
       detail: !marketplace.names.length ? 'Nobody on duty' : !marketplace.items ? `${marketplace.names.join(', ')} · nothing on sale` : `${marketplace.names.join(', ')} · ${marketplace.items} item${marketplace.items === 1 ? '' : 's'}`,

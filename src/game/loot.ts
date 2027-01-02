@@ -7,7 +7,7 @@ import { GUILD } from '../data/guild';
 import { GEAR_KINDS, type Character, type Item } from '../data/types';
 import { typeStrength } from './board';
 import type { Rng } from './character';
-import { makeItem, makeLoot, slotOf } from './inventory';
+import { makeItem, makeLoot } from './inventory';
 
 /**
  * A prisoner's bounty at the city gate: its type's (loot.bounty: factor x the strength of one alone ^exponent, rounded up,
@@ -41,14 +41,14 @@ export function rollWanted(rng: Rng): number {
 export const enslavable = (wanted: number) => wanted >= LOOT.wanted.slaveFrom;
 
 /**
- * What one defeated enemy (killed, or taken prisoner) leaves behind: the weapon and armor it fought with, unless they're of
+ * What one defeated enemy (killed, or taken prisoner) leaves behind: the weapon, off hand and armor it fought with, unless they're of
  * a quality only enemies use (nobody would take them), and everything in its type's drops.
  */
 export function enemyLoot(foe: Character): Item[] {
   const def = foe.enemyType ? ENEMIES[foe.enemyType] : undefined;
   if (!def) return [];
   const gear = GEAR_KINDS.flatMap((kind) => {
-    const g = foe[slotOf(kind)];
+    const g = foe[kind];
     return g && !QUALITIES[g.quality]?.enemyOnly ? [makeItem(kind, g)] : [];
   });
   return [...gear, ...def.drops.flatMap((d) => Array.from({ length: d.count }, () => makeLoot(d.kind, d.name, d.value, def.id)))];

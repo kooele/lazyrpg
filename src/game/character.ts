@@ -1,8 +1,8 @@
-import { ARMORS, BASIC_SKILLS, DEFAULT_WEAPON, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
+import { BASIC_SKILLS, DEFAULT_WEAPON, GEAR_DEFS, PALETTE, PASSIVE_SKILLS, QUALITIES, SKILLS, TREE_SKILLS, WEAPONS, WEAPON_SKILLS, WEAPON_TREES, xpToNext, skillPointsForLevel, maxBodyRank, passiveSlotsForLevel, inheritFrom, prerequisites } from '../data/content';
 import { ENEMIES } from '../data/enemies';
 import { STAT_CONFIG } from '../data/stats';
-import { BODY_MODELS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
-import { applyGear, gear, weaponOf } from './gear';
+import { BODY_MODELS, GEAR_KINDS, STAT_KEYS, type BodyModel, type BodyInvestment, type Character, type Gear, type GearKind, type SkillDef, type Look, type StatKey, type Stats, type Talents, type UnitModel } from '../data/types';
+import { applyGear, bothHands, gear, gearSkills } from './gear';
 import { lookFromModel } from './people';
 import { talentGrowth, talentStats } from './talent';
 
@@ -25,7 +25,7 @@ export function enemyStats(type: string): Stats {
 
 // ---- skill points and the Body tab ---------------------------------------------------------
 
-/** Stats skill points can be invested in: the ones that grow with level. */
+/** Stats skill points can be invested in: the ones that have a talent. */
 export const bodyStats = (): StatKey[] => talentStats();
 
 /** What one Body investment adds to a stat: twice its base growth per level (talent doesn't change it). */
@@ -52,7 +52,7 @@ export function deriveStats(c: Character): Stats {
   const out = c.enemyType ? enemyStats(c.enemyType) : levelStats(c.level, c.talents);
   if (!c.enemyType) for (const [k, v] of Object.entries(bodyBonus(c.body))) out[k as StatKey] += v ?? 0;
   // Enemies' gear is for show and loot: it decides how they attack (a bow's modes, a weapon's skills) and what they
-  // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its Defense, means nothing to
+  // drop, but their stats are their type's alone. Armor's Mana penalty, the price of its protection, means nothing to
   // a unit that never runs short.
   if (!c.enemyType) applyGear(out, c, { spellblade: allSkills(c).includes('spellblade') });
   out.movement = Math.max(1, out.movement);
@@ -135,11 +135,18 @@ export function dependentsAbove(c: Pick<Character, 'skillIds'>, id: string, rank
   return c.skillIds.filter((o) => (prerequisites(SKILLS, SKILLS[o])[id] ?? 0) > rank);
 }
 
-/** The learned skill sharing a pick-one choice with `id`, if any. */
-export function choiceTaken(c: Pick<Character, 'skillIds'>, id: string): string | undefined {
+/** The skills `id` is a pick-one choice with, for someone with this weapon (each weapon's tree has its own choices). */
+export function choiceWith(c: Pick<Character, 'weapon'>, id: string): string[] {
   const ch = SKILLS[id]?.choice;
-  return ch ? c.skillIds.find((o) => o !== id && SKILLS[o]?.choice === ch) : undefined;
+  const group = ch ? TREE_SKILLS.filter((o) => SKILLS[o].choice === ch) : WEAPON_TREES[c.weapon?.type ?? '']?.choices.find((g) => g.includes(id)) ?? [];
+  return group.filter((o) => o !== id);
 }
+
+/** The learned skill sharing a pick-one choice with `id`, if any. */
+export const choiceTaken = (c: Pick<Character, 'skillIds' | 'weapon'>, id: string): string | undefined => choiceWith(c, id).find((o) => c.skillIds.includes(o));
+
+/** Does the character's weapon let them learn this tree skill? (The Mage and Warrior trees' go with any.) */
+export const fitsWeapon = (c: Pick<Character, 'weapon'>, id: string): boolean => !WEAPON_SKILLS[id] || WEAPON_SKILLS[id].includes(c.weapon?.type ?? '');
 
 /** Prerequisites of `id` the character doesn't meet yet: skill id → rank needed. */
 export function unmetNeeds(c: Pick<Character, 'skillIds' | 'skillRanks'>, id: string): Record<string, number> {
@@ -147,14 +154,14 @@ export function unmetNeeds(c: Pick<Character, 'skillIds' | 'skillRanks'>, id: st
 }
 
 /**
- * Keep the tree skills legal: known tree skills the level has unlocked, ranks within their max, prerequisites met
- * (the skills they need at the rank they need) and one skill per pick-one choice (the first learned). Skills that
+ * Keep the tree skills legal: known tree skills the level has unlocked and the weapon teaches, ranks within their max,
+ * prerequisites met (the skills they need at the rank they need) and one skill per pick-one choice (the first learned). Skills that
  * break a rule are unlearned, refunding their points, and so is anything that needed them.
  */
 export function tidyTreeSkills(c: Character): void {
   const kept: string[] = [];
   for (const id of new Set(c.skillIds)) {
-    if (!TREE_SKILLS.includes(id) || !isUnlocked(c, id) || choiceTaken({ skillIds: kept }, id)) continue;
+    if (!TREE_SKILLS.includes(id) || !isUnlocked(c, id) || !fitsWeapon(c, id) || choiceTaken({ skillIds: kept, weapon: c.weapon }, id)) continue;
     kept.push(id);
   }
   c.skillIds = kept;
@@ -198,7 +205,7 @@ export function isUnlocked(c: Character, skillId: string): boolean {
   return (SKILLS[skillId]?.level ?? 1) <= c.level;
 }
 
-/** Passive slots the unit has at its level (one at each of passives.levels: 7, 14, 21). */
+/** Passive slots the unit has at its level (one at each of passives.levels: 5, 10, 15, 20). */
 export function passiveSlots(c: Pick<Character, 'level'>): number {
   return passiveSlotsForLevel(c.level);
 }
@@ -214,12 +221,12 @@ export function skillPoints(c: Character): number {
 }
 
 /**
- * Every skill the unit has. Adventurers: weapon skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch, Stabilize).
+ * Every skill the unit has. Adventurers: weapon and off-hand skills, picked tree skills, passives, then the basic abilities (Dash, Overwatch, Stabilize).
  * Enemies: weapon skills (if any), the type's skills, then the loadout's skills.
  * The first skill is always the basic attack.
  */
 export function allSkills(c: Character): string[] {
-  const weaponSkills = weaponOf(c)?.skills ?? [];
+  const weaponSkills = gearSkills(c);
   if (c.enemyType) {
     const def = ENEMIES[c.enemyType];
     // 'basic': only the basic attack (and Switch Mode, so archers can pick their bow mode).
@@ -236,10 +243,10 @@ export function allSkills(c: Character): string[] {
 /** Slots per skill-bar page (hotkeys 1-9, 0). */
 export const BAR_PAGE = 10;
 
-/** Skills that go on the battle skill bar: everything but passives (always in effect) and Stabilize (it has a button of its own). */
-const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive' && !SKILLS[id]?.stabilize);
+/** Skills that go on the battle skill bar: everything but passives (always in effect), Stabilize and Map Area (they have buttons of their own) and Dash (picked on the map, like a move). */
+const barSkills = (c: Character) => allSkills(c).filter((id) => SKILLS[id]?.target !== 'passive' && SKILLS[id]?.target !== 'move' && !SKILLS[id]?.stabilize && !SKILLS[id]?.mapsArea);
 
-/** Default bar: basic attack, then the basic abilities (Overwatch, Dash), then everything else in order. */
+/** Default bar: basic attack, then Overwatch, then everything else in order. */
 export function defaultSkillBar(c: Character): string[] {
   const all = barSkills(c);
   const front = [all[0], ...BASIC_SKILLS.filter((s) => all.includes(s))];
@@ -253,7 +260,7 @@ export function defaultSkillBar(c: Character): string[] {
 export function skillBarLayout(c: Character): (string | null)[] {
   const owned = new Set(barSkills(c));
   const seen = new Set<string>();
-  // Another weapon's basic attack (a Longbow's on a Shortbow) keeps its slot for this weapon's.
+  // Another weapon's basic attack (a Bow's has modes) keeps its slot for this weapon's.
   const basic = barSkills(c)[0];
   const isBasic = (id: string) => id === 'basic_attack' || !!SKILLS[id]?.modes;
   const saved = c.skillBar ?? [];
@@ -291,10 +298,11 @@ export function swapBarSlots(c: Character, a: number, b: number): void {
 }
 
 /**
- * A new level-1 Adventurer, with a Crude weapon (`weaponType`, '' = none) and Crude Leather (`armorType`, '' = none).
+ * A new level-1 Adventurer, with a Crude weapon (`weaponType`, '' = none), Crude Leather (`armorType`, '' = none) and
+ * nothing in the other hand unless given (`offhandType`).
  * Without talents every stat grows at 100% (grade C).
  */
-export function createCharacter(name: string, color = PALETTE[0], weaponType = DEFAULT_WEAPON, look?: Look, talents?: Talents, armorType = 'leather'): Character {
+export function createCharacter(name: string, color = PALETTE[0], weaponType = DEFAULT_WEAPON, look?: Look, talents?: Talents, armorType = 'leather', offhandType = ''): Character {
   const id = newId();
   return {
     id,
@@ -302,6 +310,7 @@ export function createCharacter(name: string, color = PALETTE[0], weaponType = D
     level: 1,
     xp: 0,
     weapon: weaponType ? gear(weaponType) : null,
+    offhand: offhandType ? gear(offhandType) : null,
     armor: armorType ? gear(armorType) : null,
     skillIds: [],
     appearance: { color, look: look ?? lookFromModel(modelFor(id)) },
@@ -325,16 +334,90 @@ export function cloneCharacter(c: Character): Character {
   return JSON.parse(JSON.stringify(c)) as Character;
 }
 
-/** A weapon or armor that exists, at a quality the party can own; anything else is dropped (null). */
-function validGear(g: Gear | null | undefined, kind: 'weapon' | 'armor'): Gear | null {
-  const def = g && (kind === 'weapon' ? WEAPONS[g.type] : ARMORS[g.type]);
+/** A piece of gear that exists, at a quality the party can own; anything else is dropped (null). */
+function validGear(g: Gear | null | undefined, kind: GearKind): Gear | null {
+  const def = g && GEAR_DEFS[kind][g.type];
   return g && def && !def.builtIn && QUALITIES[g.quality] && !QUALITIES[g.quality].enemyOnly ? g : null;
+}
+
+/** A piece that came off, and the slot it was in. */
+export interface WornPiece {
+  kind: GearKind;
+  gear: Gear;
+}
+
+/** What `c` has to take off to put on a piece: the one in its slot, and the off hand for a weapon that takes both hands. */
+export function displaced(c: Character, kind: GearKind, type: string): WornPiece[] {
+  const slots: GearKind[] = kind === 'weapon' && WEAPONS[type]?.hands === 2 ? ['weapon', 'offhand'] : [kind];
+  return slots.flatMap((k) => (c[k] ? [{ kind: k, gear: c[k] }] : []));
+}
+
+/**
+ * Put a piece on (every change of gear goes through here or takeOff). Returns what came off for it (see displaced). Another
+ * weapon brings its own skill tree (see retree).
+ */
+export function wear(c: Character, kind: GearKind, g: Gear): WornPiece[] {
+  if (kind === 'offhand' && bothHands(c)) throw new Error(`${c.name}'s hands are full`);
+  const was = c.weapon?.type;
+  const off = displaced(c, kind, g.type);
+  for (const p of off) c[p.kind] = null;
+  c[kind] = { type: g.type, quality: g.quality };
+  retree(c, was);
+  return off;
+}
+
+/** Take a piece off, leaving the slot empty. Returns it (null if there was nothing). */
+export function takeOff(c: Character, kind: GearKind): Gear | null {
+  const g = c[kind] ?? null;
+  c[kind] = null;
+  if (kind === 'weapon') retree(c, g?.type);
+  return g;
+}
+
+/**
+ * After a change of weapon (from `was`): what only the old one teaches is unlearned, giving its points back, and what was
+ * learned with the new one the last time it was in hand is learned again, as far as there are points for it. A skill both
+ * teach stays. What goes is remembered for the next time (weaponSkills).
+ */
+function retree(c: Character, was: string | undefined): void {
+  const now = c.weapon?.type;
+  if (now === was) return;
+  const memory = { ...(c.weaponSkills ?? {}) };
+  const had = c.skillIds.filter((id) => WEAPON_TREES[was ?? '']?.skills.includes(id)).map((id) => [id, rankOf(c, id)] as const);
+  if (was && had.length) memory[was] = Object.fromEntries(had);
+  tidyTreeSkills(c);
+  for (const [id, rank] of Object.entries(memory[now ?? ''] ?? {})) {
+    if (!isUnlocked(c, id) || !fitsWeapon(c, id) || choiceTaken(c, id)) continue;
+    for (let r = rankOf(c, id) + 1; r <= Math.min(rank, SKILLS[id].maxRank) && freePoints(c) > 0; r++) {
+      if (r === 1) c.skillIds = [...c.skillIds, id];
+      else setRank(c, id, r);
+    }
+  }
+  if (now) delete memory[now];
+  if (Object.keys(memory).length) c.weaponSkills = memory;
+  else delete c.weaponSkills;
+}
+
+/**
+ * What a change of weapon did to someone's skills, in words: "Unlearned: Double Strike, Execute (3 skill points back)",
+ * "Learned again: Backstab". Nothing for no change.
+ */
+export function skillShift(before: Pick<Character, 'skillIds' | 'skillRanks'>, after: Pick<Character, 'skillIds' | 'skillRanks'>): string[] {
+  const change = (a: typeof before, b: typeof before) => a.skillIds.filter((id) => rankOf(a, id) > rankOf(b, id));
+  const names = (ids: string[]) => ids.map((id) => SKILLS[id].name).join(', ');
+  const lost = change(before, after);
+  const back = change(after, before);
+  const points = lost.reduce((n, id) => n + rankOf(before, id) - rankOf(after, id), 0);
+  return [
+    ...(lost.length ? [`Unlearned: ${names(lost)} (${points} skill point${points === 1 ? '' : 's'} back)`] : []),
+    ...(back.length ? [`Learned again: ${names(back)}`] : []),
+  ];
 }
 
 /** Ensure gear/skills are legal for the character's level. */
 export function sanitizeLoadout(c: Character): void {
-  c.weapon = validGear(c.weapon, 'weapon');
-  c.armor = validGear(c.armor, 'armor');
+  for (const kind of GEAR_KINDS) c[kind] = validGear(c[kind], kind);
+  if (bothHands(c)) c.offhand = null;
   tidyTreeSkills(c);
   trimTreePoints(c, skillPoints(c));
   // Passives: up to the level's slots, and the skill points tree skills leave.

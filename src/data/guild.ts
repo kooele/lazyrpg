@@ -120,12 +120,14 @@ export interface SponsorEffect {
   gold: number;
   /** Only a sponsor asking for at least this much renown has these terms. */
   fromRenown: number;
+  /** ...and only one asking for no more than this. */
+  toRenown: number;
   /** Who might offer these terms ("Royal Cartographer"). */
   titles: string[];
 }
 
-export type Activity = 'recover' | 'training' | 'oddJobs' | 'dayOff' | 'marketplace';
-export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'oddJobs', 'marketplace'];
+export type Activity = 'recover' | 'training' | 'minorQuests' | 'dayOff' | 'marketplace';
+export const ACTIVITIES: readonly Activity[] = ['dayOff', 'recover', 'training', 'minorQuests', 'marketplace'];
 /** What a member can be set to: one activity every day, or 'auto', which picks one each day (see autoActivity). */
 export type Schedule = Activity | 'auto';
 export const SCHEDULES: readonly Schedule[] = ['auto', ...ACTIVITIES];
@@ -189,7 +191,8 @@ export interface GuildConfig {
     /** Collect Resources: items on the map, what an extra one is worth, and the resources a quest can ask for. */
     collect: CollectConfig;
     /** Defense: the share of the village each raider in it carries off per round, while the party isn't there. */
-    defense: { plunderPerRaider: number; mapSize: number; villageSize: number; villageShift: number };
+    /** waves: how many the raid comes in, and when the next comes (rounds after the last, or after the last raider on the map is gone). */
+    defense: { plunderPerRaider: number; mapSize: number; villageSize: number; villageShift: number; waves: { count: number; every: number; rest: number } };
     /** Assault: the hideout's size, deep from the entrance and across. */
     assault: { length: number; width: number };
     /** Subjugation: the map's size and how many patrols the enemies are split into. */
@@ -255,6 +258,8 @@ export interface GuildConfig {
       evadeChance: number;
       /** XP for a fight: this share of the XP pool a quest against the same group would give. */
       xpShare: number;
+      /** The fight's map: this many tiles a side. */
+      mapSize: number;
       /**
        * Getting away from a group that wants a fight succeeds getawayChance of the time; failing, the party is ambushed:
        * the group's fastest ambushShare deploys right next to it, the rest from their edge, and the foes act first.
@@ -318,8 +323,8 @@ export interface GuildConfig {
     recoverMultiplier: number;
     /** XP for a day of training, perLevel x level + flat (see trainingXp()). */
     trainingXp: { perLevel: number; flat: number };
-    /** Gold for a day of Minor Quests, perLevel x level + flat (see oddJobsGold()). */
-    oddJobsGold: { perLevel: number; flat: number };
+    /** Gold for a day of Minor Quests, perLevel x level + flat (see minorQuestsPay()). */
+    minorQuestsGold: { perLevel: number; flat: number };
     dayOffMorale: number;
     /** Morale a day's work costs (Minor Quests, the Marketplace stall). */
     workMorale: number;
@@ -476,6 +481,7 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
     const pays = d.pays as SponsorPays;
     const out: SponsorEffect = {
       pays, gold: num(d.gold, `${p}.gold`, 1), fromRenown: d.fromRenown === undefined ? 0 : num(d.fromRenown, `${p}.fromRenown`),
+      toRenown: d.toRenown === undefined ? Infinity : num(d.toRenown, `${p}.toRenown`),
       titles: names(d.titles, `${p}.titles`),
     };
     if (pays === 'quest' && d.types !== undefined) {
@@ -488,7 +494,7 @@ function parseSponsors(v: unknown): GuildConfig['sponsors'] {
     }
     return out;
   });
-  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
+  for (const t of tiers) if (!effects.some((e) => e.fromRenown <= t.minRenown && t.minRenown <= e.toRenown)) fail('sponsors.effects', `has none for the ${t.minRenown}-renown tier`);
   const h = obj(o.honorifics, 'sponsors.honorifics');
   return {
     cooldownDays: num(o.cooldownDays, 'sponsors.cooldownDays', 0, 365), termDays: num(o.termDays, 'sponsors.termDays', 1, 365),
@@ -769,6 +775,11 @@ export function parseGuildConfig(data: unknown): GuildConfig {
             villageSize,
             // Off the middle, the fence and the 2 clear tiles round it still fit on the map.
             villageShift: num(d.villageShift ?? 0, 'questTypes.defense.villageShift', 0, Math.floor((mapSize - villageSize) / 2) - 4),
+            waves: (() => {
+              const w = obj(d.waves, 'questTypes.defense.waves');
+              const n = (k: string, hi: number) => Math.round(num(w[k], `questTypes.defense.waves.${k}`, 1, hi));
+              return { count: n('count', 6), every: n('every', 40), rest: n('rest', 40) };
+            })(),
           };
         })(),
         assault: (() => {
@@ -883,7 +894,7 @@ export function parseGuildConfig(data: unknown): GuildConfig {
           return {
             roadChancePerHour: p('roadChancePerHour'), pathChancePerHour: p('pathChancePerHour'),
             roadNeighbours: Math.max(1, Math.round(p('roadNeighbours', 20))), roadBelow: p('roadBelow', 20), roadSpread: p('roadSpread', 20), engageBelow: p('engageBelow'), evadeChance: p('evadeChance'), xpShare: p('xpShare', 10),
-            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'),
+            getawayChance: p('getawayChance'), ambushShare: p('ambushShare'), mapSize: Math.round(num(e.mapSize, 'travel.encounters.mapSize', 12, 60)),
           };
         })(),
       };
@@ -902,9 +913,9 @@ export function parseGuildConfig(data: unknown): GuildConfig {
       pool: numbers(obj(d.xp, 'xp').pool, 'xp.pool', ['a', 'b', 'c']),
     },
     schedule: {
-      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'oddJobsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
+      ...numbers<Omit<GuildConfig['schedule'], 'trainingXp' | 'minorQuestsGold'>>(d.schedule, 'schedule', ['recoverMultiplier', 'dayOffMorale', 'workMorale', 'autoDayOffMorale', 'marketplaceItemsPerDay']),
       trainingXp: numbers(obj(d.schedule, 'schedule').trainingXp, 'schedule.trainingXp', ['perLevel', 'flat']),
-      oddJobsGold: numbers(obj(d.schedule, 'schedule').oddJobsGold, 'schedule.oddJobsGold', ['perLevel', 'flat']),
+      minorQuestsGold: numbers(obj(d.schedule, 'schedule').minorQuestsGold, 'schedule.minorQuestsGold', ['perLevel', 'flat']),
     },
     partyMember: (() => {
       const p = numbers<GuildConfig['partyMember']>(d.partyMember, 'partyMember', ['relationshipBase', 'perDoubling', 'greedWeight', 'minGreed', 'fireRenownShare', 'fireRelationshipShare']);
@@ -1037,8 +1048,8 @@ export const trainingXp = (level: number) => {
   return Math.round(perLevel * Math.max(1, level) + flat);
 };
 
-/** Gold for a day of Minor Quests at `level`: schedule.oddJobsGold perLevel x level + flat (11 at level 1). */
-export const oddJobsGold = (level: number) => {
-  const { perLevel, flat } = GUILD.schedule.oddJobsGold;
+/** Gold for a day of Minor Quests at `level`: schedule.minorQuestsGold perLevel x level + flat (11 at level 1). */
+export const minorQuestsPay = (level: number) => {
+  const { perLevel, flat } = GUILD.schedule.minorQuestsGold;
   return Math.round(perLevel * Math.max(1, level) + flat);
 };

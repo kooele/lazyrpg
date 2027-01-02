@@ -9,7 +9,7 @@ import { addItem, equipItem, itemName, itemValue, madeFor, sortItems, stacks, st
 import { randomAdventurer } from '../src/game/people';
 import { parseSave, serializeSave } from '../src/game/save';
 
-const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword_shield'), 'Testers', makeRng(1));
+const start = (): GameState => newCampaign(createCharacter('Main', '#3d7be0', 'sword'), 'Testers', makeRng(1));
 
 function join(state: GameState, contract: Character['contract'], unarmed = false): Character {
   const c = randomAdventurer(3, makeRng(state.party.length + 7), { unarmed });
@@ -43,7 +43,7 @@ describe('the stash', () => {
     expect(statChanges(main, fine).find((x) => x.key === 'pAtk')).toEqual({ key: 'pAtk', before, after: Math.round((100 + 80) * 1.2) });
     expect(equipItem(s, main.id, fine.id)).toBeNull();
     expect(main.weapon).toEqual({ type: 'greatsword', quality: 'fine' });
-    expect(s.inventory.map(itemName)).toEqual(['Crude Sword and Shield']);
+    expect(s.inventory.map(itemName)).toEqual(['Crude Sword']);
     expect(equipItem(s, main.id, fine.id)).toMatch(/no longer in the stash/);
     expect(equipItem(s, main.id, s.inventory[0].id)).toBeNull();
     expect(s.inventory.map(itemName)).toEqual(['Fine Greatsword']);
@@ -54,13 +54,13 @@ describe('the stash', () => {
     const main = s.party[0];
     const c = contractMember(s);
     const looted = addItem(s, 'armor', gear('plate', 'fine'));
-    const mine = addItem(s, 'weapon', gear('longbow', 'fine'), main.id);
+    const mine = addItem(s, 'weapon', gear('bow', 'fine'), main.id);
     expect(madeFor(s, looted)).toBeUndefined();
     for (const m of [main, c]) expect(equipItem(s, m.id, looted.id)).toMatch(/doesn't fit/);
     expect(equipItem(s, c.id, mine.id)).toMatch(new RegExp(`doesn't fit ${c.name}`));
     expect(s.inventory).toEqual([looted, mine]);
     // The same piece for someone else is another stack.
-    addItem(s, 'weapon', gear('longbow', 'fine'));
+    addItem(s, 'weapon', gear('bow', 'fine'));
     expect(stacks(s.inventory).map((x) => x.count)).toEqual([1, 1, 1]);
   });
 
@@ -78,9 +78,9 @@ describe('the stash', () => {
   it('a slave is sold without their gear', () => {
     const s = start();
     const sv = slave(s);
-    sv.weapon = gear('longbow', 'common');
+    sv.weapon = gear('bow', 'common');
     sellSlave(s, sv.id);
-    expect(s.inventory.map(itemName)).toEqual(['Common Longbow']);
+    expect(s.inventory.map(itemName)).toEqual(['Common Bow']);
     const offer = s.market.slaves.find((o) => o.character.id === sv.id)!;
     expect(offer.character.weapon).toBeNull();
   });
@@ -88,9 +88,9 @@ describe('the stash', () => {
   it("what someone who's gone wore fits nobody else", () => {
     const s = start();
     const sv = slave(s);
-    sv.weapon = gear('longbow', 'common');
+    sv.weapon = gear('bow', 'common');
     sv.armor = gear('leather');
-    expect(takeGear(s, sv).map(itemName)).toEqual(['Common Longbow', 'Crude Leather']);
+    expect(takeGear(s, sv).map(itemName)).toEqual(['Common Bow', 'Crude Leather']);
     expect([sv.weapon, sv.armor]).toEqual([null, null]);
     expect(s.inventory.map((i) => madeFor(s, i))).toEqual([undefined, undefined]);
   });
@@ -107,24 +107,5 @@ describe('the stash', () => {
     file.inventory[0].quality = 'goblin';
     const bad = parseSave(JSON.stringify(file));
     expect(!bad.ok && bad.error).toMatch(/inventory\[0\].quality/);
-  });
-
-  it('a 0.4 save from before gear was made to fit still loads: members keep what they wear, loose orders are refunded', () => {
-    const s = start();
-    const c = contractMember(s);
-    s.gold = 100;
-    s.renown = 5;
-    const file = JSON.parse(serializeSave(s));
-    const old = file.party.find((m: { id: string }) => m.id === c.id);
-    old.wealth = 10;
-    old.weapon = { type: 'longbow', quality: 'fine', issued: true };
-    old.armor = null;
-    old.ownGear = { weapon: { type: 'spear', quality: 'common' }, armor: { type: 'mail', quality: 'crude' } };
-    file.smithyOrders = [{ id: 'o_old', kind: 'weapon', type: 'staff', quality: 'fine', worked: 1, paid: 500, day: 1, rush: 40 }];
-    const r = parseSave(JSON.stringify(file));
-    if (!r.ok) throw new Error(r.error);
-    const m = r.state.party.find((x) => x.id === c.id)!;
-    expect([m.weapon, m.armor, m.wealth]).toEqual([{ type: 'longbow', quality: 'fine' }, { type: 'mail', quality: 'crude' }, 60]);
-    expect([r.state.smithyOrders, r.state.gold, r.state.renown]).toEqual([[], 600, 45]);
   });
 });
