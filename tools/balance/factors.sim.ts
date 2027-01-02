@@ -12,7 +12,7 @@
 //     (design.json) and the Health that keeps its designed strength (health.ts): a human an even match for an adventurer of
 //     its level (its duel level is its level), a monster a typical quest for the level it's meant for (design.json quest).
 //     Lists those whose Health would leave its range. Run measure and apply twice: a factor moves a little with the stats it was measured at.
-//     KEEP_POWER=1: power as it is (after changing design.json, or the party).
+//     KEEP_POWER=1: power as it is (after changing design.json, or the party). TYPES=a,b: only these, the rest as they are.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { ENEMIES, WORTH_UNIT } from '../../src/data/enemies';
@@ -155,5 +155,8 @@ test.skipIf(process.env.PART !== 'apply')('apply', () => {
     next[d.id].level = Math.max(1, Math.min(MAX_LEVEL, Math.round(duelLevel([f]))));
     next[d.id].worth = Math.round(worth(f, unit) * 100) / 100;
   }
-  process.stdout.write(writeEnemies(next).join('\n') + report(notes));
+  // TYPES: only these (one settled by hand), the rest as they are.
+  const only = process.env.TYPES?.split(',');
+  const picked = <T>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).filter(([id]) => !only || only.includes(id)));
+  process.stdout.write(writeEnemies(picked(next)).join('\n') + report(picked(notes)));
 });

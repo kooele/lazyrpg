@@ -19,7 +19,7 @@ Health, so they can be changed by hand in `tools/balance/design.json` and the ne
 
 These needed Health that didn't suit them at the Armor they were designed with, so the pass gave them reasonable Health and moved
 their Armor instead. To settle one by hand, change its `armor`, or its `health` range if the number is fine after all, in
-`tools/balance/design.json`, and run `KEEP_POWER=1 PART=apply` (see `tools/balance/README.md`): the other one follows.
+`tools/balance/design.json`, and run `TYPES=hydra KEEP_POWER=1 PART=apply` with its id (see `tools/balance/README.md`): the other one follows.
 
 <!-- look -->
 | Enemy | Designed Armor | Health That Needed | Reasonable Health | Armor Now | Health Now |
