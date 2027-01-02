@@ -37,10 +37,10 @@ const STEPS = Number(process.env.STEPS ?? 9);
 
 type Make = (rng: Rng) => Character;
 
-/** Side A's win rate over n seeded one-on-one battles on random maps. */
-function winRate(a: Make, b: Make, n: number, seed0: number): number {
+/** Does side A win at least half of n seeded one-on-one battles on random maps? (Stops as soon as the rest can't change the answer.) */
+function winsHalf(a: Make, b: Make, n: number, seed0: number): boolean {
   let wins = 0;
-  for (let s = 0; s < n; s++) {
+  for (let s = 0; s < n && 2 * wins < n && 2 * (wins + n - s) >= n; s++) {
     const rng = makeRng(seed0 + s);
     const map = generateMap(rng);
     const pa = deploymentTiles(map, 'player', 1), pb = deploymentTiles(map, 'enemy', 1);
@@ -52,7 +52,7 @@ function winRate(a: Make, b: Make, n: number, seed0: number): number {
     }
     if (bt.outcome() === 'victory') wins++;
   }
-  return wins / n;
+  return 2 * wins >= n;
 }
 
 const likelyTier = (L: number) => {
@@ -111,7 +111,7 @@ test.skipIf(process.env.PART !== 'measure')('measure', () => {
       for (let i = 0; i < STEPS; i++) {
         const x = (lo + hi) / 2;
         const tid = scaledType(id, Math.exp(x));
-        if (withSummonsScaled(id, Math.exp(x), () => winRate(make, (rng) => makeEnemy(tid, 1, rng), N, 9000)) >= 0.5) lo = x;
+        if (withSummonsScaled(id, Math.exp(x), () => winsHalf(make, (rng) => makeEnemy(tid, 1, rng), N, 9000))) lo = x;
         else hi = x;
       }
       return even / Math.exp((lo + hi) / 2);

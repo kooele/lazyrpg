@@ -481,10 +481,10 @@ describe('ranks and the leaderboard', () => {
     expect(high(3650)).toBeGreaterThan(high(1));
   });
 
-  it("a quest type's number picks the group, not the skulls: a harder type gets a weaker group for the same danger", () => {
+  it("a quest type's number picks the group, not the skulls: the same enemies are more dangerous in a harder type", () => {
     const sc = GUILD.questTypes.threatScale;
     expect(sc.defense).toBeGreaterThan(sc.subjugation);
-    let typed = 0, raw = 0;
+    let typed = 0;
     const n = 60;
     for (let i = 0; i < n; i++) {
       const [subj, assault, defense] = (['subjugation', 'assault', 'defense'] as const).map((t) => makeQuest('A', 1, makeRng(900 + i), false, t));
@@ -494,12 +494,11 @@ describe('ranks and the leaderboard', () => {
         expect(dangerRating(q)).toBeLessThanOrEqual(GUILD.quests.A.skulls[1] + 1);
       }
       typed += dangerRating(subj) - dangerRating(defense);
-      // ...but fought edge to edge (no type), the Defense's group is the weaker one.
-      raw += dangerRating({ ...subj, type: undefined }) - dangerRating({ ...defense, type: undefined });
     }
     // (Mixes come in steps, so the two land a little apart: within a skull on average.)
     expect(Math.abs(typed / n)).toBeLessThan(1);
-    expect(raw / n).toBeGreaterThan(0.3);
+    // The same few raiders are far more dangerous with a village to keep them from: a Defense sends fewer of them, or weaker ones.
+    for (const mix of [{ ogre: 3 }, { troll: 2 }, { orc: 5 }] as Record<string, number>[]) expect(questDifficulty({ mix, type: 'defense' }), JSON.stringify(mix)).toBeGreaterThan(questDifficulty({ mix, type: 'subjugation' }) + 0.5);
     // An Assault makes less of numbers: the same pack is worth fewer skulls there, a lone brute about as many. (On average: each
     // type has its own number there as well, and a troll's is low.)
     const inHideout = (mix: Record<string, number>) => questDifficulty({ mix, type: 'assault' }) - questDifficulty({ mix });

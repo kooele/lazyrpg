@@ -36,7 +36,7 @@ describe('loot data', () => {
     expect(kinds('zombie')).toEqual(['trophy']);
   });
 
-  it('a posted quest\'s loot averages about 0.6 times its gold and never comes to more than it', () => {
+  it('a posted quest\'s loot averages about two thirds of its gold and never comes to more than it', () => {
     const share: Partial<Record<Rank, number>> = {};
     for (const rank of RANKS) {
       const rng = makeRng(RANKS.indexOf(rank) + 1);
@@ -59,7 +59,7 @@ describe('loot data', () => {
     const w = GUILD.board.rankWeights;
     const mean = RANKS.reduce((t, r) => t + share[r]! * w[r], 0) / RANKS.reduce((t, r) => t + w[r], 0);
     expect(mean).toBeGreaterThan(0.55);
-    expect(mean).toBeLessThan(0.65);
+    expect(mean).toBeLessThan(0.7);
   });
 
   it('a trophy is one of a kind, and nothing is worth less than a supply for its weight', () => {

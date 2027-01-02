@@ -115,6 +115,9 @@ function chaseRunners(b: Battle, u: Unit): boolean {
   return true;
 }
 
+/** Is an enemy it knows of running? (Asked first: planning a whole turn to see who it goes for is slow, and mostly nobody is.) */
+const someoneRuns = (b: Battle, u: Unit): boolean => b.knownFoes(u).some((f) => f.foe.alive && wantsToFlee(b, f.foe));
+
 /** Does its own plan (with the party's tactics, which weigh closing in on it) already go for an enemy that's running? */
 function goesForRunner(b: Battle, u: Unit): boolean {
   const plan = planTurn(b, u);
@@ -366,7 +369,7 @@ function partyTurn(b: Battle, u: Unit, type: QuestType): void {
   }
   if ((type === 'subjugation' || type === 'bounty') && search(b, u)) return;
   // Whoever gets away is worth less than a kill in these.
-  if ((type === 'subjugation' || type === 'assault' || type === 'bounty') && !goesForRunner(b, u) && chaseRunners(b, u)) return;
+  if ((type === 'subjugation' || type === 'assault' || type === 'bounty') && someoneRuns(b, u) && !goesForRunner(b, u) && chaseRunners(b, u)) return;
   runAiTurn(b, u);
 }
 

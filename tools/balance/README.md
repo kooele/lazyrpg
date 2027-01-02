@@ -36,7 +36,7 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
   |---|---|---|
   | 1, 2: duels | 24 a step of the search (the default `N`) | 12 |
   | 3: group battles | `--count 2 --levelOffset -3,0,3 --seeds 6` a round, about 2,500 | 1,270 |
-  | 4: each quest type | `--count 6 --seeds 2` a round, about 800 each | 440 |
+  | 4: each quest type | `--count 12 --seeds 1` a round, about 600 each, then the plan's list | 440 |
   | 5: the check | 200 quests a level, once each (`--count 200 --seeds 1`), 2,200 in all | 700 to 1,060 |
 
   With that check, luck alone puts a level's score about 1.4 points off its target; with 32 quests twice each it was 2.8. Say
@@ -62,7 +62,8 @@ with the game. Reports go to `tools/balance/out/` (gitignored).
    second time with other mixes of the groups: what tells the units apart is the variety of quests, more than their seeds.
    Then more battles of the groups `typefit` lists as short of units (`--foes`), until it lists none.
 5. The check: `--plan levels` with quests and seeds no fit has used (`--questStart`, `--seedStart`), and `checkranks.py`.
-6. What area skills would catch in a player's hands (`areause`), into `strength.skillGroupCorrection`, and Health once more.
+6. What area skills would catch in a player's hands (`areause`), into `strength.skillGroupCorrection`. (Health once more only if it's moved a lot: the
+   quest numbers are fitted to the enemies as they are.)
 7. Rewards: `strength.skulls` moved along if the same group's skulls moved (`campaign` for the pace), each rank's skulls
    still reaching the strongest group (`questmix`), and the tests.
 
@@ -233,7 +234,68 @@ levels 8, 13, 18 and 20 (give or take 5).
 Impale): a player who places people on purpose gets that, and the AI's party, which doesn't try, makes them look worse than they are
 (`areause`).
 
-## Last calibration: longer quests
+## Last calibration: the full pass for 0.5
+
+A full pass after longer quests (32×32 maps, Dash, waves), Map Area and enemies' mana, in the order above.
+
+- **Skills:** the Guardian gains 2 to 6% one on one up to level 20. The Caster gains 3 to 5% at levels 1 and 4 and loses 3 to 11% from 8 up. The others
+  moved by 4% at most.
+- **Duels:** each type's `power` moved by its duel now against its duel on the last calibrated code (2.2% on average), so what its group battles
+  had taught before wasn't thrown away.
+- **Group battles:** 7,638 in three rounds (power moved 3.2%, 2.3% and, in half steps, 1.9%), on maps the size of a fight on the road (16×16).
+- **Health** is 6% lower on average and moved by 12%. Down the most: Basilisk (3,040 to 2,010), Demon (3,890 to 2,600), Lich (6,550 to 4,610) and
+  wolves, which fight better in numbers than their stats say. Up: Warlord (1,910 to 2,810), Orc Warchief (2,100 to 2,680) and Manticore
+  (5,880 to 7,220). Attacks are as they were. Five are off their designed Armor (`docs/plans/enemy-armor.md`, For a Look).
+- **The Ancient Dragon** was set by hand: the fit took it to 22,860 Health, where a level-25 party scores 18% in a Subjugation. At 14,520, what it had, 37%;
+  it has 13,690 (`power` 1.11).
+- **Quest types:** 9,353 battles as each type and 4,860 posted quests, every enemy with 8 or more in each type it's posted in. By hand on top: Defense ×1.03.
+- **The party grows in steps.** A passive slot opens at levels 5, 10, 15 and 20, and straight lines between levels 8, 12, 16 and 20 made level 10 come out 9
+  points easy and level 18 8 points hard. `skillGroupCorrection` has its points at the steps now (`LEVELS` in `ridge.ts`).
+- **Health wasn't fitted again after that:** it moved enemies by another 6% and put 11 against their limits, for no better scores. The quest numbers
+  are fitted to the enemies as they are.
+- **Pay, renown and pace** are the same, within 2% at every rank. Loot comes to 67% of a quest's gold (from 64%).
+
+The expected party against quests at its level's typical skulls, all of them quests no fit has seen (2,200 battles; before: 880, with this pass's
+changes to the rules but the old numbers):
+
+| Level | Before | Score | Target | Wins | Rounds (mean, p90) |
+|---|---|---|---|---|---|
+| 1 | 76% | 76% | 80% | 73% | 12.5, 18 |
+| 3 | 69% | 73% | 75% | 72% | 14.0, 19 |
+| 5 | 66% | 66% | 70% | 56% | 16.0, 24 |
+| 8 | 68% | 64% | 64% | 68% | 20.7, 29 |
+| 10 | 67% | 61% | 60% | 57% | 21.1, 32 |
+| 13 | 50% | 57% | 54% | 66% | 24.5, 36 |
+| 15 | 47% | 59% | 50% | 72% | 22.5, 33 |
+| 18 | 48% | 47% | 44% | 53% | 21.7, 29 |
+| 20 | 42% | 41% | 40% | 45% | 21.7, 31 |
+| 23 | 45% | 46% | 40% | 51% | 23.9, 34 |
+| 25 | 50% | 41% | 40% | 41% | 23.3, 34 |
+
+| Quest type | Before | Score | Target | Rounds | Enemies |
+|---|---|---|---|---|---|
+| Subjugation | 55% | 58% | 56% | 18.6 | 9.1 |
+| Collect Resources | 70% | 64% | 63% | 18.7 | 6.8 |
+| Explore | 66% | 69% | 71% | 14.7 | 5.6 |
+| Assault | 48% | 50% | 47% | 22.6 | 10.1 |
+| Defense | 55% | 50% | 48% | 26.5 | 13.1 |
+
+The scores are 3.0 points off their targets on average, from 4.7 (about 1.4 of it would be luck alone). Known gaps:
+
+- **Level 15** runs 9 points easy.
+- **Golem Guardians** (61% where 51% is wanted), **Trolls** (65% for 53%), a **Vampire's Court** (65% for 55%) and a **Worg Pack** (72% for 63%) run easy,
+  **Wild Boars** (62% for 72%) hard, on 20 to 68 battles each.
+- **A Defense is the hardest to predict:** a quest's score typically lands 18 points from the model, next to 6 to 12 in the other types.
+- **An Imp hardly ever uses its Sting:** it keeps its distance and shoots. Making it hit harder or cost 1 AP changed nothing.
+
+For the next pass:
+
+- **One battle each of twice the quests** (`--count 12 --seeds 1`) tells enemies apart better than two of each. `typefit` takes luck off those by a fixed
+  amount (`LUCK`).
+- **Lone enemies and captains** come up short that way: fight the plan's list (`PART=plan`) in the second round, with `--workers 1` and four jobs at once.
+- **Give every report a name of its own:** an unfinished run leaves an older report of the same name in place.
+
+## The calibration before that: longer quests
 
 Quests were made longer: maps of 32×32 for everything but an Assault (30×10) and a Defense (25×25), a second move for 2 AP (Dash) for every
 unit, more enemies in a Subjugation (×1.35), and a Defense in 4 waves. Target fight lengths are gone. Only how dangerous each enemy is in
@@ -288,7 +350,7 @@ Known gaps:
 - **Trolls** (67% where 51% is wanted) and **Death Knights** (57% for 46%) run easy, a **Haunting** (52% for 76%), **Wyverns** (40% for 51%) and a **Skeleton
   Patrol** (64% for 75%) hard, on 29 to 58 battles each.
 
-## The calibration before that
+## Two calibrations back
 
 After the review of every enemy skill (`docs/plans/enemy-skills.md`): heals and shields that run out, support for 1 AP, weaker low-level poison
 and harder-hitting high-level skills, with Smite down to ignoring half of Armor and Explore posted at D and C rank only.
@@ -329,7 +391,7 @@ The scores are 3.1 points off their targets on average, and run 2 points low ove
 - **Fire Drakes** (45% where 53% is wanted), **Pit Fiends** (32% for 41%) and a **Worg Pack** (53% for 62%) run hard, the **Vampire's Court** easy
   (61% for 51%), on 26 to 88 battles each. An Incursion (37% for 45%) and a Wolf Pack (59% for 68%) run a little hard too.
 
-## Two calibrations back
+## Three calibrations back
 
 A full pass after the move to 3 AP, off hands, the weapon trees and the armor changes (Cloth; Armor and Resist 20 + 2 a level, no longer
 trained; Mana 200 + 20 a level), with every enemy's Armor and Resist chosen anew (`docs/plans/enemy-armor.md`). Before it, the expected
@@ -379,7 +441,7 @@ The scores are 2.6 points off their targets on average (about 1.4 of it would be
   Mountain Lion's Pounce.
 - **Golem Guardians** (38% where 49% is wanted) and Fire Drakes (45% for 54%) run hard, the Dragon's Lair easy (50% for 41%).
 
-## Three calibrations back
+## Four calibrations back
 
 A full pass after Spacing (walls, rocks and buildings count too), Circling, Collisions and all-round Overwatch, with enemies
 that use all their skills, a simulated party that knows when to leave, and quest difficulty by the unit.
@@ -440,7 +502,7 @@ Collect or an Explore done isn't one. The Hunter's Guild's hunts, 144 battles ea
 - **Overwatch, zones and teleports:** the simulated party hardly uses them, so how strong they are in a player's hands isn't
   measured.
 
-## Four calibrations back
+## Five calibrations back
 
 A full pass after Injury (units slow down as they lose HP) and with the simulated party playing together (`tactics.ts`),
 under the current rules: fights of 10 to 18 rounds, and enemies' own threat in an Assault and a Defense.

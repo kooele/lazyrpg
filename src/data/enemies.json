@@ -9,7 +9,7 @@
   },
   "encounter": {"maxEnemies": 20},
   "loot": {
-    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), valuable (something it carried), essence (something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. Values are set against what quests pay (tests/loot.test.ts): everything the enemies of a posted quest leave comes to about 0.6 times the quest's gold on average (humans less, as those who surrender bring a bounty too), and never more than the quest's gold: a quest pays at least the most its enemies could leave (board.ts mostLoot). A creature with prized parts leaves a little more for its strength than one with only a trophy, and one mostly met on well-paid, distant quests more than one near the city. An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier (a chance below minChance of a tier above Crude is dropped: no rare piece worth more than the quest); below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
+    "_comment": "What enemies leave behind when the party wins (a failed quest brings nothing home: the battlefield can only be looted once the enemy is driven off). Everything is set by hand to fit the creature, not worked out from its strength. Each type's drops list what's worth taking: name, kind, count (1 if left out), kg (one item's weight, in tenths) and value (one item's gold). kind: material (a useful part of it), valuable (something it carried), essence (something holding a soul or magical power), trophy. Materials, valuables and essences sell at the marketplace; an essence can instead be used on a member for essenceXp x its value in XP. A creature with nothing useful on it that's still a threat leaves a trophy, proof of the kill, turned in at the city gate: it makes up for part of the difference, so such a creature still pays less than one full of useful parts. Values are set against what quests pay (tests/loot.test.ts): everything the enemies of a posted quest leave comes to about two thirds of the quest's gold on average (humans less, as those who surrender bring a bounty too), and never more than the quest's gold: a quest pays at least the most its enemies could leave (board.ts mostLoot). A creature with prized parts leaves a little more for its strength than one with only a trophy, and one mostly met on well-paid, distant quests more than one near the city. An item of the same name is the same everywhere, and none is worth less than a supply for its weight (3 gold a kg). Those who fight with weapons (loadouts) leave them too, and their armor, unless its quality is one only enemies use (gearQuality goblin, orc, rusted, primitive, cursed: nobody would take it). humanGear: a human's weapon and armor are each rolled at tiersBelow quality tiers below the average of an adventurer of that level (equipment.json adventurerGear), up or down to a whole tier (a chance below minChance of a tier above Crude is dropped: no rare piece worth more than the quest); below Crude it's of quality worst. It doesn't change how they fight. bounty: a prisoner's at wanted level 1 is factor x strength^exponent, rounded up, at least min (strength: one of the type on its own, board.ts typeStrength): the usual gold of a quest to fight that one enemy, before travel.",
     "essenceXp": 2,
     "humanGear": { "tiersBelow": 1, "minChance": 0.25, "worst": "shoddy" },
     "bounty": { "exponent": 0.8, "factor": 1, "min": 5 },
@@ -26,9 +26,9 @@
   "categories": {"wildlife": "Wildlife", "monster": "Monsters", "tribe": "Tribes and Giants", "undead": "Undead", "fiend": "Fiends", "construct": "Constructs", "human": "Humans"},
   "enemies": {
     "giant_rat": {
-      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 0.95, "threat": {"subjugation": 0.67, "collect": 0.52, "explore": 0.9, "assault": 1.1, "defense": 2.11, "bounty": 0.66, "treasure": 0.39}, "worth": 0.19,
+      "name": "Giant Rat", "category": "wildlife", "ai": "beast", "level": 1, "size": "dog-sized, 10 kg", "power": 0.92, "threat": {"subjugation": 0.62, "collect": 0.43, "explore": 0.82, "assault": 0.96, "defense": 2.1, "bounty": 0.71, "treasure": 0.48}, "worth": 0.17,
       "art": {"kind": "rat", "color": "#8a7a70"},
-      "stats": {"health": 450, "mana": 100, "pAtk": 95, "defense": 5, "resist": 0, "movement": 20, "vision": 6},
+      "stats": {"health": 430, "mana": 100, "pAtk": 95, "defense": 5, "resist": 0, "movement": 20, "vision": 6},
       "skills": ["gnaw", "filth_fever"],
       "drops": [
         {"name": "Giant Rat Hide", "kind": "material", "kg": 0.5, "value": 5}
@@ -39,9 +39,9 @@
       ]
     },
     "feral_dog": {
-      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 1.02, "threat": {"subjugation": 0.66, "collect": 0.6, "explore": 1.11, "assault": 0.9, "defense": 2.3, "bounty": 0.72, "treasure": 0.45}, "worth": 0.29,
+      "name": "Feral Dog", "category": "wildlife", "ai": "beast", "level": 1, "size": "25 kg", "power": 1.04, "threat": {"subjugation": 0.56, "collect": 0.49, "explore": 0.95, "assault": 0.93, "defense": 1.69, "bounty": 0.68, "treasure": 0.42}, "worth": 0.27,
       "art": {"kind": "dog", "color": "#8a6a4a"},
-      "stats": {"health": 630, "mana": 100, "pAtk": 120, "defense": 10, "resist": 5, "movement": 24, "vision": 7},
+      "stats": {"health": 550, "mana": 100, "pAtk": 120, "defense": 10, "resist": 5, "movement": 24, "vision": 7},
       "skills": ["bite", "pack_tactics"],
       "drops": [
         {"name": "Dog Hide", "kind": "material", "kg": 1.5, "value": 10}
@@ -52,9 +52,9 @@
       ]
     },
     "grey_wolf": {
-      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 3, "size": "40 kg", "power": 1.04, "threat": {"subjugation": 0.66, "collect": 0.73, "explore": 0.99, "assault": 0.77, "defense": 2.16, "bounty": 0.71, "treasure": 0.39}, "worth": 0.44,
+      "name": "Grey Wolf", "category": "wildlife", "ai": "beast", "level": 3, "size": "40 kg", "power": 1.14, "threat": {"subjugation": 0.51, "collect": 0.49, "explore": 0.79, "assault": 0.73, "defense": 1.58, "bounty": 0.67, "treasure": 0.35}, "worth": 0.42,
       "art": {"kind": "wolf", "color": "#7f8ea3"},
-      "stats": {"health": 940, "mana": 120, "pAtk": 150, "defense": 20, "resist": 10, "movement": 24, "vision": 7},
+      "stats": {"health": 720, "mana": 120, "pAtk": 150, "defense": 20, "resist": 10, "movement": 24, "vision": 7},
       "skills": ["bite", "hamstring_bite", "pounce"],
       "drops": [
         {"name": "Wolf Pelt", "kind": "material", "kg": 2, "value": 21},
@@ -67,9 +67,9 @@
       ]
     },
     "dire_wolf": {
-      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 7, "size": "pony-sized, 90 kg", "power": 0.97, "threat": {"subjugation": 0.6, "collect": 0.67, "explore": 0.91, "assault": 0.85, "defense": 2.13, "treasure": 0.49, "bounty": 0.7}, "worth": 0.87,
+      "name": "Dire Wolf", "category": "wildlife", "ai": "beast", "level": 7, "size": "pony-sized, 90 kg", "power": 1.06, "threat": {"subjugation": 0.69, "collect": 0.54, "explore": 0.87, "assault": 0.7, "defense": 1.46, "treasure": 0.5, "bounty": 0.8}, "worth": 0.85,
       "art": {"kind": "wolf", "color": "#4a4650"},
-      "stats": {"health": 1650, "mana": 140, "pAtk": 280, "defense": 40, "resist": 20, "movement": 24, "vision": 7},
+      "stats": {"health": 1340, "mana": 140, "pAtk": 280, "defense": 40, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "pounce", "howl"],
       "drops": [
         {"name": "Dire Wolf Pelt", "kind": "material", "kg": 4.5, "value": 46},
@@ -83,9 +83,9 @@
       ]
     },
     "wild_boar": {
-      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 7, "size": "130 kg", "power": 1.04, "threat": {"subjugation": 0.6, "collect": 0.86, "explore": 0.71, "assault": 0.7, "defense": 2.47, "treasure": 0.46, "bounty": 0.74}, "worth": 0.9,
+      "name": "Wild Boar", "category": "wildlife", "ai": "beast", "level": 7, "size": "130 kg", "power": 1.13, "threat": {"subjugation": 0.51, "collect": 0.54, "explore": 0.67, "assault": 0.69, "defense": 1.74, "treasure": 0.44, "bounty": 0.75}, "worth": 0.87,
       "art": {"kind": "boar", "color": "#5a4a3e"},
-      "stats": {"health": 1350, "mana": 140, "pAtk": 230, "defense": 80, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
+      "stats": {"health": 1090, "mana": 140, "pAtk": 230, "defense": 80, "resist": 25, "movement": 20, "vision": 5, "pPenPct": 10},
       "skills": ["gore", "tusk_charge", "ferocity"],
       "drops": [
         {"name": "Boar Hide", "kind": "material", "kg": 5, "value": 19},
@@ -99,9 +99,9 @@
       ]
     },
     "mountain_lion": {
-      "name": "Mountain Lion", "category": "wildlife", "ai": "beast", "level": 6, "size": "60 kg", "power": 1.39, "threat": {"subjugation": 0.57, "collect": 0.55, "explore": 0.91, "assault": 0.87, "defense": 2}, "worth": 0.66,
+      "name": "Mountain Lion", "category": "wildlife", "ai": "beast", "level": 5, "size": "60 kg", "power": 1.31, "threat": {"subjugation": 0.78, "collect": 0.5, "explore": 0.88, "assault": 0.84, "defense": 1.52}, "worth": 0.6,
       "art": {"kind": "cat", "color": "#b08a52"},
-      "stats": {"health": 1200, "mana": 130, "pAtk": 135, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
+      "stats": {"health": 1140, "mana": 130, "pAtk": 135, "defense": 20, "resist": 20, "movement": 24, "vision": 7},
       "skills": ["claw", "pounce", "rake", "ambush"],
       "drops": [
         {"name": "Mountain Lion Pelt", "kind": "material", "kg": 3, "value": 34},
@@ -115,9 +115,9 @@
       ]
     },
     "brown_bear": {
-      "name": "Brown Bear", "category": "wildlife", "ai": "beast", "level": 13, "size": "350 kg", "power": 1.07, "threat": {"collect": 0.58, "explore": 0.71, "assault": 0.84, "defense": 1.67, "subjugation": 0.57}, "worth": 1.56,
+      "name": "Brown Bear", "category": "wildlife", "ai": "beast", "level": 12, "size": "350 kg", "power": 0.96, "threat": {"collect": 0.55, "explore": 0.68, "assault": 0.75, "defense": 1.66, "subjugation": 0.68}, "worth": 1.49,
       "art": {"kind": "bear", "color": "#7a5a42"},
-      "stats": {"health": 2750, "mana": 180, "pAtk": 265, "defense": 80, "resist": 40, "movement": 20, "vision": 6, "pPenPct": 20},
+      "stats": {"health": 3200, "mana": 180, "pAtk": 265, "defense": 80, "resist": 40, "movement": 20, "vision": 6, "pPenPct": 20},
       "skills": ["maul", "rend", "roar"],
       "drops": [
         {"name": "Bear Pelt", "kind": "material", "kg": 10, "value": 52},
@@ -131,9 +131,9 @@
       ]
     },
     "cave_bear": {
-      "name": "Cave Bear", "category": "wildlife", "ai": "beast", "level": 16, "size": "500 kg", "power": 0.98, "threat": {"collect": 0.53, "explore": 0.7, "assault": 0.9, "defense": 2.71, "subjugation": 0.54}, "worth": 2.03,
+      "name": "Cave Bear", "category": "wildlife", "ai": "beast", "level": 15, "size": "500 kg", "power": 0.94, "threat": {"collect": 0.49, "explore": 0.56, "assault": 0.92, "defense": 1.82, "subjugation": 0.59}, "worth": 1.98,
       "art": {"kind": "bear", "color": "#8a8a82"},
-      "stats": {"health": 2860, "mana": 200, "pAtk": 400, "defense": 110, "resist": 50, "movement": 18, "vision": 6, "pPenPct": 25},
+      "stats": {"health": 3010, "mana": 200, "pAtk": 400, "defense": 110, "resist": 50, "movement": 18, "vision": 6, "pPenPct": 25},
       "skills": ["maul", "rend", "roar"],
       "drops": [
         {"name": "Cave Bear Pelt", "kind": "material", "kg": 14, "value": 65},
@@ -147,9 +147,9 @@
       ]
     },
     "giant_crab": {
-      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 4, "size": "cart-sized, 150 kg", "power": 0.79, "threat": {"subjugation": 0.7, "collect": 0.58, "explore": 0.87, "assault": 1.1, "defense": 2.49, "bounty": 0.7, "treasure": 0.38}, "worth": 0.46,
+      "name": "Giant Crab", "category": "wildlife", "ai": "beast", "level": 4, "size": "cart-sized, 150 kg", "power": 0.82, "threat": {"subjugation": 0.56, "collect": 0.45, "explore": 0.72, "assault": 0.84, "defense": 2.14, "bounty": 0.69, "treasure": 0.32}, "worth": 0.44,
       "art": {"kind": "crab", "color": "#b0503a"},
-      "stats": {"health": 350, "mana": 120, "pAtk": 255, "defense": 260, "resist": 15, "movement": 12, "vision": 5},
+      "stats": {"health": 300, "mana": 120, "pAtk": 255, "defense": 260, "resist": 15, "movement": 12, "vision": 5},
       "skills": ["pincer", "crushing_grip", "shell_up"],
       "drops": [
         {"name": "Crab Shell", "kind": "material", "kg": 4, "value": 12},
@@ -162,9 +162,9 @@
       ]
     },
     "giant_spider": {
-      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 3, "size": "dog-sized, 30 kg", "power": 1.01, "threat": {"subjugation": 0.65, "collect": 0.54, "explore": 0.88, "assault": 0.72, "defense": 2.29, "treasure": 0.45, "bounty": 0.65}, "worth": 0.44,
+      "name": "Giant Spider", "category": "wildlife", "ai": "beast", "level": 4, "size": "dog-sized, 30 kg", "power": 0.98, "threat": {"subjugation": 0.59, "collect": 0.5, "explore": 0.89, "assault": 0.66, "defense": 1.72, "treasure": 0.39, "bounty": 0.64}, "worth": 0.43,
       "art": {"kind": "spider", "color": "#5a4a6a"},
-      "stats": {"health": 790, "mana": 140, "pAtk": 135, "defense": 70, "resist": 15, "movement": 20, "vision": 6},
+      "stats": {"health": 800, "mana": 140, "pAtk": 135, "defense": 70, "resist": 15, "movement": 20, "vision": 6},
       "skills": ["bite", "poison_bite", "web"],
       "drops": [
         {"name": "Spider Silk", "kind": "material", "kg": 0.3, "value": 16},
@@ -177,9 +177,9 @@
       ]
     },
     "spider_broodmother": {
-      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 14, "size": "horse-sized, 400 kg", "power": 2.49, "threat": {"collect": 0.62, "explore": 0.73, "subjugation": 0.59, "assault": 0.67, "defense": 2.31, "treasure": 0.35}, "worth": 1.81,
+      "name": "Spider Broodmother", "category": "wildlife", "ai": "beast", "level": 14, "size": "horse-sized, 400 kg", "power": 2.23, "threat": {"collect": 0.6, "explore": 0.8, "subjugation": 0.8, "assault": 0.85, "defense": 1.76, "treasure": 0.33}, "worth": 1.67,
       "art": {"kind": "broodmother", "color": "#3a2a4a"},
-      "stats": {"health": 860, "mana": 260, "pAtk": 170, "defense": 140, "resist": 50, "movement": 18, "vision": 6},
+      "stats": {"health": 950, "mana": 260, "pAtk": 170, "defense": 140, "resist": 50, "movement": 18, "vision": 6},
       "skills": ["venom_bite", "web_spray", "spawn_brood"],
       "drops": [
         {"name": "Broodmother Silk", "kind": "material", "kg": 1.5, "value": 58},
@@ -193,9 +193,9 @@
       ]
     },
     "green_slime": {
-      "name": "Green Slime", "category": "monster", "ai": "beast", "level": 1, "size": "a barrel of ooze", "power": 1.19, "threat": {"subjugation": 0.71, "collect": 0.67, "explore": 1.12, "assault": 1.16, "defense": 2.51, "bounty": 0.72, "treasure": 0.44}, "worth": 0.29,
+      "name": "Green Slime", "category": "monster", "ai": "beast", "level": 1, "size": "a barrel of ooze", "power": 1.18, "threat": {"subjugation": 0.68, "collect": 0.47, "explore": 1.02, "assault": 1.12, "defense": 2.0, "bounty": 0.72, "treasure": 0.44}, "worth": 0.27,
       "art": {"kind": "slime", "color": "#5fcf6a"},
-      "stats": {"health": 450, "mana": 100, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
+      "stats": {"health": 420, "mana": 100, "pAtk": 135, "mAtk": 135, "defense": 0, "resist": 60, "movement": 12, "vision": 4},
       "skills": ["slam", "sticky_spit", "split"],
       "drops": [
         {"name": "Slime Gel", "kind": "material", "kg": 1, "value": 3},
@@ -208,9 +208,9 @@
       ]
     },
     "harpy": {
-      "name": "Harpy", "category": "monster", "ai": "tribal", "level": 2, "size": "human-sized, light", "power": 1.18, "threat": {"subjugation": 0.67, "collect": 0.56, "explore": 0.78, "assault": 0.93, "defense": 2.07, "bounty": 0.75, "treasure": 0.39}, "worth": 0.36,
+      "name": "Harpy", "category": "monster", "ai": "tribal", "level": 2, "size": "human-sized, light", "power": 1.25, "threat": {"subjugation": 0.47, "collect": 0.43, "explore": 0.64, "assault": 0.88, "defense": 1.5, "bounty": 0.7, "treasure": 0.35}, "worth": 0.33,
       "art": {"kind": "harpy", "color": "#8a6a52"},
-      "stats": {"health": 790, "mana": 160, "pAtk": 100, "mAtk": 100, "defense": 15, "resist": 40, "movement": 24, "vision": 7},
+      "stats": {"health": 640, "mana": 160, "pAtk": 100, "mAtk": 100, "defense": 15, "resist": 40, "movement": 24, "vision": 7},
       "skills": ["talons", "swoop", "luring_song"],
       "drops": [
         {"name": "Harpy Feathers", "kind": "material", "kg": 0.2, "value": 15},
@@ -223,9 +223,9 @@
       ]
     },
     "owlbear": {
-      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 15, "size": "600 kg", "power": 0.91, "threat": {"collect": 0.6, "explore": 0.71, "assault": 0.92, "defense": 2.35, "subjugation": 0.67}, "worth": 1.89,
+      "name": "Owlbear", "category": "monster", "ai": "beast", "level": 14, "size": "600 kg", "power": 0.91, "threat": {"collect": 0.59, "explore": 0.68, "assault": 0.79, "defense": 1.94, "subjugation": 0.69}, "worth": 1.83,
       "art": {"kind": "owlbear", "color": "#9a7a5a"},
-      "stats": {"health": 2430, "mana": 220, "pAtk": 550, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 2330, "mana": 220, "pAtk": 550, "defense": 90, "resist": 40, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["maul", "crushing_hug", "roar"],
       "drops": [
         {"name": "Owlbear Pelt", "kind": "material", "kg": 14, "value": 64},
@@ -239,9 +239,9 @@
       ]
     },
     "griffon": {
-      "name": "Griffon", "category": "monster", "ai": "beast", "level": 14, "size": "horse-sized, 500 kg", "power": 1.1, "threat": {"collect": 0.69, "explore": 0.67, "assault": 1.18, "defense": 2.11, "subjugation": 0.61}, "worth": 1.79,
+      "name": "Griffon", "category": "monster", "ai": "beast", "level": 14, "size": "horse-sized, 500 kg", "power": 1.12, "threat": {"collect": 0.6, "explore": 0.61, "assault": 1.48, "defense": 1.74, "subjugation": 0.65}, "worth": 1.73,
       "art": {"kind": "griffon", "color": "#c0a050"},
-      "stats": {"health": 3910, "mana": 230, "pAtk": 245, "defense": 70, "resist": 60, "movement": 28, "vision": 8, "pPenPct": 15},
+      "stats": {"health": 3600, "mana": 230, "pAtk": 245, "defense": 70, "resist": 60, "movement": 28, "vision": 8, "pPenPct": 15},
       "skills": ["talons", "dive", "wing_buffet", "flight"],
       "drops": [
         {"name": "Griffon Feathers", "kind": "material", "kg": 2, "value": 49},
@@ -256,9 +256,9 @@
       ]
     },
     "basilisk": {
-      "name": "Basilisk", "category": "monster", "ai": "beast", "level": 16, "size": "a 6 m lizard, 1 t", "power": 0.71, "threat": {"collect": 0.74, "explore": 0.6, "assault": 1.41, "defense": 3.5, "subjugation": 0.61}, "worth": 2.09,
+      "name": "Basilisk", "category": "monster", "ai": "beast", "level": 15, "size": "a 6 m lizard, 1 t", "power": 0.86, "threat": {"collect": 0.56, "explore": 0.5, "assault": 1.25, "defense": 2.01, "subjugation": 0.54}, "worth": 2.04,
       "art": {"kind": "basilisk", "color": "#4a6a3a"},
-      "stats": {"health": 3040, "mana": 270, "pAtk": 495, "mAtk": 465, "defense": 240, "resist": 80, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
+      "stats": {"health": 2010, "mana": 270, "pAtk": 495, "mAtk": 465, "defense": 240, "resist": 80, "movement": 12, "vision": 5, "pPenPct": 15, "mPenPct": 15},
       "skills": ["venom_bite", "petrifying_gaze", "stony_hide"],
       "drops": [
         {"name": "Basilisk Hide", "kind": "material", "kg": 12, "value": 38},
@@ -272,9 +272,9 @@
       ]
     },
     "manticore": {
-      "name": "Manticore", "category": "monster", "ai": "beast", "level": 22, "size": "lion-bodied, 700 kg", "power": 1.01, "threat": {"subjugation": 0.54, "collect": 0.54, "explore": 0.58, "assault": 0.66, "defense": 1.95, "treasure": 0.32}, "worth": 3.27,
+      "name": "Manticore", "category": "monster", "ai": "beast", "level": 20, "size": "lion-bodied, 700 kg", "power": 0.89, "threat": {"subjugation": 0.53, "collect": 0.48, "explore": 0.53, "assault": 0.59, "defense": 2.05, "treasure": 0.3}, "worth": 3.15,
       "art": {"kind": "manticore", "color": "#a0583a"},
-      "stats": {"health": 5880, "mana": 300, "pAtk": 455, "defense": 100, "resist": 70, "movement": 20, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 7220, "mana": 300, "pAtk": 455, "defense": 100, "resist": 70, "movement": 20, "vision": 7, "pPenPct": 20},
       "skills": ["claw", "tail_spikes", "tail_sting"],
       "drops": [
         {"name": "Manticore Pelt", "kind": "material", "kg": 9, "value": 41},
@@ -290,9 +290,9 @@
       ]
     },
     "wyvern": {
-      "name": "Wyvern", "category": "monster", "ai": "beast", "lair": "Eyrie", "level": 26, "size": "2 t, 12 m wingspan", "power": 1.02, "threat": {"subjugation": 0.69, "collect": 0.59, "explore": 0.68, "assault": 1.27, "defense": 2.38, "treasure": 0.4}, "worth": 4,
+      "name": "Wyvern", "category": "monster", "ai": "beast", "lair": "Eyrie", "level": 23, "size": "2 t, 12 m wingspan", "power": 1.04, "threat": {"subjugation": 0.7, "collect": 0.61, "explore": 0.59, "assault": 1.53, "defense": 1.81, "treasure": 0.46}, "worth": 3.83,
       "art": {"kind": "wyvern", "color": "#4f7a6a"},
-      "stats": {"health": 4140, "mana": 330, "pAtk": 605, "defense": 180, "resist": 80, "movement": 24, "vision": 8, "pPenPct": 30},
+      "stats": {"health": 3750, "mana": 330, "pAtk": 605, "defense": 180, "resist": 80, "movement": 24, "vision": 8, "pPenPct": 30},
       "skills": ["wyvern_bite", "dive_great", "tail_sting", "flight"],
       "drops": [
         {"name": "Wyvern Hide", "kind": "material", "kg": 15, "value": 85},
@@ -310,9 +310,9 @@
       ]
     },
     "fire_drake": {
-      "name": "Fire Drake", "category": "monster", "ai": "beast", "lair": "Lair", "level": 29, "size": "1.5 t, wingless", "power": 0.93, "threat": {"collect": 0.81, "explore": 0.61, "assault": 1.05, "defense": 2.23, "treasure": 0.36, "subjugation": 0.65}, "worth": 4.53,
+      "name": "Fire Drake", "category": "monster", "ai": "beast", "lair": "Lair", "level": 26, "size": "1.5 t, wingless", "power": 0.99, "threat": {"collect": 0.65, "explore": 0.53, "assault": 0.82, "defense": 2.2, "treasure": 0.48, "subjugation": 0.61}, "worth": 4.35,
       "art": {"kind": "wyvern", "color": "#9a4030"},
-      "stats": {"health": 3810, "mana": 420, "pAtk": 835, "mAtk": 835, "defense": 230, "resist": 90, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
+      "stats": {"health": 3180, "mana": 420, "pAtk": 835, "mAtk": 835, "defense": 230, "resist": 90, "movement": 22, "vision": 7, "pPenPct": 30, "mPenPct": 30},
       "skills": ["wyvern_bite", "fire_breath_3", "infernal_leap"],
       "drops": [
         {"name": "Drake Scales", "kind": "material", "count": 2, "kg": 6, "value": 60},
@@ -328,9 +328,9 @@
       ]
     },
     "young_dragon": {
-      "name": "Young Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "5 t, a few decades old", "power": 0.73, "threat": {"subjugation": 0.64, "collect": 0.83, "explore": 0.2, "assault": 1.1, "defense": 2.09, "treasure": 0.66, "bounty": 0.67}, "worth": 7.74,
+      "name": "Young Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "5 t, a few decades old", "power": 0.7, "threat": {"subjugation": 0.78, "collect": 0.89, "explore": 0.23, "assault": 1.3, "defense": 1.91, "treasure": 0.78, "bounty": 0.79}, "worth": 7.72,
       "art": {"kind": "dragon", "color": "#b04a2a"},
-      "stats": {"health": 10810, "mana": 530, "pAtk": 940, "mAtk": 880, "defense": 300, "resist": 120, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
+      "stats": {"health": 11900, "mana": 530, "pAtk": 940, "mAtk": 880, "defense": 300, "resist": 120, "movement": 22, "vision": 8, "pPenPct": 40, "mPenPct": 40},
       "skills": ["wyvern_bite", "tail_sweep", "fire_breath_4", "frightful_presence_3"],
       "drops": [
         {"name": "Dragon Scales", "kind": "material", "count": 2, "kg": 8, "value": 95},
@@ -347,9 +347,9 @@
       ]
     },
     "adult_dragon": {
-      "name": "Adult Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "20 t, centuries old", "power": 0.98, "threat": {"subjugation": 0.6, "collect": 0.73, "explore": 0.35, "assault": 1.08, "defense": 2.27, "treasure": 0.46}, "worth": 17.4,
+      "name": "Adult Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "20 t, centuries old", "power": 0.93, "threat": {"subjugation": 0.64, "collect": 0.63, "explore": 0.33, "assault": 1.18, "defense": 1.61, "treasure": 0.35, "bounty": 0.71}, "worth": 17.57,
       "art": {"kind": "dragon", "color": "#8a1a1a"},
-      "stats": {"health": 13370, "mana": 570, "pAtk": 1200, "mAtk": 1130, "defense": 440, "resist": 160, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
+      "stats": {"health": 15350, "mana": 570, "pAtk": 1200, "mAtk": 1130, "defense": 440, "resist": 160, "movement": 24, "vision": 9, "pPenPct": 50, "mPenPct": 50},
       "skills": ["bite_and_claws", "fire_breath_5", "wing_buffet_great", "frightful_presence_4"],
       "drops": [
         {"name": "Great Dragon Scales", "kind": "material", "count": 3, "kg": 12, "value": 150},
@@ -366,9 +366,9 @@
       ]
     },
     "ancient_dragon": {
-      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.05, "threat": {"explore": 0.38, "assault": 1.33, "collect": 0.62, "treasure": 0.53, "subjugation": 0.69, "defense": 3.07}, "worth": 25.27,
+      "name": "Ancient Dragon", "category": "monster", "ai": "beast", "lair": "Lair", "level": 40, "size": "60 t, a thousand years old", "power": 1.11, "threat": {"explore": 0.35, "assault": 1.69, "collect": 0.52, "treasure": 0.46, "subjugation": 1.29, "defense": 1.78}, "worth": 25.8,
       "art": {"kind": "dragon", "color": "#3a1a1a"},
-      "stats": {"health": 14520, "mana": 620, "pAtk": 1400, "mAtk": 1320, "defense": 560, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
+      "stats": {"health": 13690, "mana": 620, "pAtk": 1400, "mAtk": 1320, "defense": 560, "resist": 200, "movement": 24, "vision": 10, "pPenPct": 60, "mPenPct": 60},
       "skills": ["bite_and_claws", "fire_breath_6", "tail_sweep_great", "frightful_presence_5"],
       "drops": [
         {"name": "Ancient Dragon Scales", "kind": "material", "count": 4, "kg": 15, "value": 180},
@@ -385,9 +385,9 @@
       ]
     },
     "hydra": {
-      "name": "Hydra", "category": "monster", "ai": "beast", "lair": "Lair", "level": 35, "size": "five heads, 4 t", "power": 0.95, "threat": {"collect": 0.56, "explore": 0.52, "assault": 0.73, "defense": 2.51, "subjugation": 0.6}, "worth": 5.33,
+      "name": "Hydra", "category": "monster", "ai": "beast", "lair": "Lair", "level": 32, "size": "five heads, 4 t", "power": 0.86, "threat": {"collect": 0.51, "explore": 0.41, "assault": 1.04, "defense": 2.14, "subjugation": 1}, "worth": 5.19,
       "art": {"kind": "hydra", "color": "#2a7a7a"},
-      "stats": {"health": 10860, "mana": 400, "pAtk": 530, "defense": 140, "resist": 80, "movement": 14, "vision": 7, "pPenPct": 25},
+      "stats": {"health": 11000, "mana": 400, "pAtk": 530, "defense": 180, "resist": 80, "movement": 14, "vision": 7, "pPenPct": 25},
       "skills": ["many_heads", "venom_spray", "regrow"],
       "drops": [
         {"name": "Hydra Hide", "kind": "material", "kg": 15, "value": 47},
@@ -403,9 +403,9 @@
       ]
     },
     "werewolf": {
-      "name": "Werewolf", "category": "monster", "ai": "beast", "level": 10, "size": "a cursed man, 150 kg", "power": 1.27, "threat": {"collect": 0.52, "explore": 0.62, "assault": 0.62, "defense": 1.95, "subjugation": 0.91}, "worth": 1.21,
+      "name": "Werewolf", "category": "monster", "ai": "beast", "level": 9, "size": "a cursed man, 150 kg", "power": 1.19, "threat": {"collect": 0.5, "explore": 0.7, "assault": 0.78, "defense": 1.53, "subjugation": 0.59, "bounty": 0.68}, "worth": 1.14,
       "art": {"kind": "werewolf", "color": "#5a5a5a", "scale": 1.15},
-      "stats": {"health": 1960, "mana": 200, "pAtk": 200, "defense": 60, "resist": 60, "movement": 22, "vision": 8, "pPenPct": 10},
+      "stats": {"health": 2050, "mana": 200, "pAtk": 200, "defense": 60, "resist": 60, "movement": 22, "vision": 8, "pPenPct": 10},
       "skills": ["claw", "savage_bite", "howl", "unnatural_vigour"],
       "drops": [
         {"name": "Werewolf Pelt", "kind": "material", "kg": 4, "value": 55},
@@ -421,9 +421,9 @@
       "tags": ["evil"]
     },
     "worg": {
-      "name": "Worg", "category": "monster", "ai": "beast", "level": 8, "size": "evil-minded wolf, 150 kg", "power": 0.94, "threat": {"subjugation": 0.58, "collect": 0.55, "explore": 0.8, "assault": 0.82, "defense": 2.43, "treasure": 0.47, "bounty": 0.68}, "worth": 0.95,
+      "name": "Worg", "category": "monster", "ai": "beast", "level": 8, "size": "evil-minded wolf, 150 kg", "power": 0.98, "threat": {"subjugation": 0.57, "collect": 0.49, "explore": 0.77, "assault": 0.72, "defense": 1.82, "treasure": 0.46, "bounty": 0.71}, "worth": 0.93,
       "art": {"kind": "worg", "color": "#2a2a2e"},
-      "stats": {"health": 1980, "mana": 170, "pAtk": 290, "defense": 40, "resist": 25, "movement": 24, "vision": 7},
+      "stats": {"health": 1760, "mana": 170, "pAtk": 290, "defense": 40, "resist": 25, "movement": 24, "vision": 7},
       "skills": ["bite", "drag_down", "howl"],
       "drops": [
         {"name": "Worg Pelt", "kind": "material", "kg": 5, "value": 37},
@@ -436,9 +436,9 @@
       ]
     },
     "kobold": {
-      "name": "Kobold", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 20 kg", "power": 0.83, "threat": {"subjugation": 0.76, "collect": 0.62, "explore": 0.92, "assault": 1.06, "defense": 2.34, "treasure": 0.49, "bounty": 0.68}, "worth": 0.21,
+      "name": "Kobold", "category": "tribe", "ai": "tribal", "level": 1, "size": "small, 20 kg", "power": 0.87, "threat": {"subjugation": 0.56, "collect": 0.46, "explore": 0.72, "assault": 1.03, "defense": 2.09, "treasure": 0.45, "bounty": 0.68}, "worth": 0.2,
       "art": {"kind": "human", "models": ["k1"], "scale": 0.6},
-      "stats": {"health": 380, "mana": 100, "pAtk": 155, "defense": 20, "resist": 10, "movement": 16, "vision": 7},
+      "stats": {"health": 320, "mana": 100, "pAtk": 155, "defense": 20, "resist": 10, "movement": 16, "vision": 7},
       "skills": ["spike_trap", "pack_tactics"],
       "loadouts": [
         {"name": "Kobold Spearman", "weapon": "spear", "weight": 3, "skills": []},
@@ -456,9 +456,9 @@
       ]
     },
     "goblin": {
-      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 2, "size": "small, 35 kg", "power": 0.97, "threat": {"subjugation": 0.66, "collect": 0.57, "explore": 0.76, "assault": 0.92, "defense": 2.04, "treasure": 0.47, "bounty": 0.68}, "worth": 0.34,
+      "name": "Goblin", "category": "tribe", "ai": "tribal", "level": 2, "size": "small, 35 kg", "power": 0.92, "threat": {"subjugation": 0.57, "collect": 0.5, "explore": 0.82, "assault": 1.16, "defense": 1.72, "treasure": 0.46, "bounty": 0.77}, "worth": 0.32,
       "art": {"kind": "human", "models": ["g1", "g2"], "scale": 0.7},
-      "stats": {"health": 660, "mana": 140, "pAtk": 150, "mAtk": 125, "defense": 25, "resist": 10, "movement": 18, "vision": 6},
+      "stats": {"health": 680, "mana": 140, "pAtk": 150, "mAtk": 125, "defense": 25, "resist": 10, "movement": 18, "vision": 6},
       "skills": ["nimble_escape"],
       "loadouts": [
         {"name": "Goblin Spearman", "weapon": "spear", "weight": 5, "skills": []},
@@ -478,9 +478,9 @@
       ]
     },
     "hobgoblin": {
-      "name": "Hobgoblin", "category": "tribe", "ai": "tribal", "level": 6, "size": "man-sized, drilled", "power": 1, "threat": {"subjugation": 0.48, "collect": 0.45, "explore": 0.51, "assault": 0.79, "defense": 2.09, "treasure": 0.43, "bounty": 0.66}, "worth": 0.75,
+      "name": "Hobgoblin", "category": "tribe", "ai": "tribal", "level": 6, "size": "man-sized, drilled", "power": 1.04, "threat": {"subjugation": 0.47, "collect": 0.41, "explore": 0.55, "assault": 0.77, "defense": 1.58, "treasure": 0.33, "bounty": 0.67}, "worth": 0.72,
       "art": {"kind": "human", "models": ["g3"], "scale": 1.02},
-      "stats": {"health": 820, "mana": 150, "pAtk": 235, "defense": 140, "resist": 40, "movement": 16, "vision": 6},
+      "stats": {"health": 730, "mana": 150, "pAtk": 235, "defense": 140, "resist": 40, "movement": 16, "vision": 6},
       "skills": ["shield_wall"],
       "loadouts": [
         {"name": "Hobgoblin Soldier", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
@@ -499,9 +499,9 @@
       ]
     },
     "hobgoblin_captain": {
-      "name": "Hobgoblin Captain", "category": "tribe", "ai": "tribal", "level": 15, "size": "a veteran officer", "power": 1.05, "threat": {"explore": 0.5, "collect": 0.59, "subjugation": 0.56, "assault": 1.01, "defense": 1.95, "treasure": 0.41}, "worth": 1.89,
+      "name": "Hobgoblin Captain", "category": "tribe", "ai": "tribal", "level": 14, "size": "a veteran officer", "power": 1.07, "threat": {"explore": 0.7, "collect": 0.5, "subjugation": 0.59, "assault": 0.94, "defense": 1.67, "treasure": 0.38}, "worth": 1.76,
       "art": {"kind": "human", "models": ["g3"], "scale": 1.12},
-      "stats": {"health": 1500, "mana": 240, "pAtk": 395, "defense": 260, "resist": 90, "movement": 16, "vision": 6},
+      "stats": {"health": 1290, "mana": 240, "pAtk": 395, "defense": 260, "resist": 90, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
       "loadouts": [
         {"name": "Hobgoblin Captain", "weapon": "sword", "offhand": "shield", "skills": []}
@@ -520,9 +520,9 @@
       ]
     },
     "bugbear": {
-      "name": "Bugbear", "category": "tribe", "ai": "tribal", "level": 7, "size": "hairy, 2 m, 130 kg", "power": 1.09, "threat": {"subjugation": 0.57, "collect": 0.55, "explore": 0.49, "assault": 0.81, "defense": 1.75, "treasure": 0.4, "bounty": 0.75}, "worth": 0.91,
+      "name": "Bugbear", "category": "tribe", "ai": "tribal", "level": 7, "size": "hairy, 2 m, 130 kg", "power": 1.09, "threat": {"subjugation": 0.68, "collect": 0.44, "explore": 0.52, "assault": 0.85, "defense": 1.75, "treasure": 0.31, "bounty": 0.79}, "worth": 0.88,
       "art": {"kind": "human", "models": ["r1"], "scale": 1.25},
-      "stats": {"health": 1240, "mana": 140, "pAtk": 280, "defense": 60, "resist": 25, "movement": 16, "vision": 7},
+      "stats": {"health": 1190, "mana": 140, "pAtk": 280, "defense": 60, "resist": 25, "movement": 16, "vision": 7},
       "skills": ["club", "brutal_grab", "ambush_strike"],
       "drops": [
         {"name": "Bugbear Ear", "kind": "trophy", "kg": 0.1, "value": 36},
@@ -535,9 +535,9 @@
       ]
     },
     "gnoll": {
-      "name": "Gnoll", "category": "tribe", "ai": "tribal", "level": 5, "size": "hyena-headed, 2 m", "power": 1.08, "threat": {"subjugation": 0.57, "collect": 0.52, "explore": 0.75, "assault": 0.68, "defense": 2.18, "bounty": 0.68, "treasure": 0.39}, "worth": 0.54,
+      "name": "Gnoll", "category": "tribe", "ai": "tribal", "level": 5, "size": "hyena-headed, 2 m", "power": 1.08, "threat": {"subjugation": 0.55, "collect": 0.45, "explore": 0.64, "assault": 0.77, "defense": 1.56, "bounty": 0.73, "treasure": 0.35}, "worth": 0.52,
       "art": {"kind": "human", "models": ["n1"], "scale": 1.2},
-      "stats": {"health": 1290, "mana": 130, "pAtk": 130, "defense": 35, "resist": 20, "movement": 20, "vision": 7},
+      "stats": {"health": 1240, "mana": 130, "pAtk": 130, "defense": 35, "resist": 20, "movement": 20, "vision": 7},
       "skills": ["gnoll_bite"],
       "loadouts": [
         {"name": "Gnoll Flailer", "weapon": "mace", "offhand": "shield", "weight": 3, "skills": []},
@@ -555,9 +555,9 @@
       ]
     },
     "orc": {
-      "name": "Orc", "category": "tribe", "ai": "tribal", "level": 7, "size": "man-sized, stronger", "power": 0.9, "threat": {"subjugation": 0.61, "collect": 0.53, "explore": 0.56, "assault": 0.9, "defense": 2.93, "treasure": 0.48, "bounty": 0.75}, "worth": 0.91,
+      "name": "Orc", "category": "tribe", "ai": "tribal", "level": 7, "size": "man-sized, stronger", "power": 0.92, "threat": {"subjugation": 0.6, "collect": 0.47, "explore": 0.55, "assault": 0.91, "defense": 2.85, "treasure": 0.44, "bounty": 0.8}, "worth": 0.87,
       "art": {"kind": "human", "models": ["o1", "o2"], "scale": 1.15},
-      "stats": {"health": 1620, "mana": 140, "pAtk": 275, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
+      "stats": {"health": 1470, "mana": 140, "pAtk": 275, "defense": 80, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["cleave", "aggressive"],
       "loadouts": [
         {"name": "Orc Warrior", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
@@ -577,9 +577,9 @@
       ]
     },
     "orc_warchief": {
-      "name": "Orc Warchief", "category": "tribe", "ai": "tribal", "level": 15, "size": "the biggest orc of the tribe", "power": 0.92, "threat": {"subjugation": 0.61, "explore": 0.66, "collect": 0.59, "assault": 0.73, "defense": 2.23, "treasure": 0.44}, "worth": 2,
+      "name": "Orc Warchief", "category": "tribe", "ai": "tribal", "level": 15, "size": "the biggest orc of the tribe", "power": 0.8, "threat": {"subjugation": 0.55, "explore": 0.72, "collect": 0.47, "assault": 1.01, "defense": 2.18, "treasure": 0.48}, "worth": 1.95,
       "art": {"kind": "human", "models": ["o2"], "scale": 1.35},
-      "stats": {"health": 2100, "mana": 240, "pAtk": 420, "defense": 230, "resist": 90, "movement": 16, "vision": 6, "pPenPct": 10},
+      "stats": {"health": 2680, "mana": 240, "pAtk": 420, "defense": 230, "resist": 90, "movement": 16, "vision": 6, "pPenPct": 10},
       "skills": ["cleave_great", "war_cry", "warchief_bloodlust"],
       "loadouts": [
         {"name": "Orc Warchief", "weapon": "greatsword", "skills": []}
@@ -599,9 +599,9 @@
       ]
     },
     "lizardfolk": {
-      "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 6, "size": "scaled, 100 kg", "power": 1.05, "threat": {"subjugation": 0.56, "collect": 0.46, "explore": 0.62, "assault": 0.89, "defense": 2.18, "bounty": 0.59, "treasure": 0.39}, "worth": 0.68,
+      "name": "Lizardfolk", "category": "tribe", "ai": "tribal", "level": 6, "size": "scaled, 100 kg", "power": 1.06, "threat": {"subjugation": 0.4, "collect": 0.37, "explore": 0.55, "assault": 0.83, "defense": 1.49, "bounty": 0.63, "treasure": 0.34}, "worth": 0.66,
       "art": {"kind": "human", "models": ["l1"], "scale": 1.12},
-      "stats": {"health": 970, "mana": 130, "pAtk": 175, "defense": 110, "resist": 30, "movement": 16, "vision": 6},
+      "stats": {"health": 930, "mana": 130, "pAtk": 175, "defense": 110, "resist": 30, "movement": 16, "vision": 6},
       "skills": ["throw_knife", "shove", "swamp_strider"],
       "loadouts": [
         {"name": "Lizardfolk Hunter", "weapon": "spear", "skills": []}
@@ -620,9 +620,9 @@
       ]
     },
     "ogre": {
-      "name": "Ogre", "category": "tribe", "ai": "tribal", "level": 17, "size": "3 m, 400 kg", "power": 1.06, "threat": {"subjugation": 0.49, "collect": 0.59, "explore": 0.49, "assault": 0.64, "defense": 1.68, "treasure": 0.43, "bounty": 0.76}, "worth": 2.34,
+      "name": "Ogre", "category": "tribe", "ai": "tribal", "level": 17, "size": "3 m, 400 kg", "power": 1.07, "threat": {"subjugation": 0.48, "collect": 0.42, "explore": 0.5, "assault": 0.72, "defense": 1.43, "treasure": 0.38, "bounty": 0.8}, "worth": 2.25,
       "art": {"kind": "ogre", "color": "#9a7a52", "scale": 1.25},
-      "stats": {"health": 2700, "mana": 200, "pAtk": 590, "defense": 70, "resist": 20, "movement": 16, "vision": 5, "pPenPct": 20},
+      "stats": {"health": 2520, "mana": 200, "pAtk": 590, "defense": 70, "resist": 20, "movement": 16, "vision": 5, "pPenPct": 20},
       "skills": ["club", "smash", "hurl_rock"],
       "drops": [
         {"name": "Ogre Tusk", "kind": "trophy", "kg": 0.5, "value": 61},
@@ -636,9 +636,9 @@
       ]
     },
     "troll": {
-      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 22, "size": "3 m, 500 kg", "power": 1.01, "threat": {"subjugation": 0.66, "collect": 0.62, "explore": 0.35, "assault": 0.71, "defense": 2.64, "treasure": 0.37, "bounty": 0.67}, "worth": 3.33,
+      "name": "Troll", "category": "tribe", "ai": "tribal", "level": 20, "size": "3 m, 500 kg", "power": 0.94, "threat": {"subjugation": 0.65, "collect": 0.52, "explore": 0.37, "assault": 0.85, "defense": 2.44, "treasure": 0.41, "bounty": 0.68}, "worth": 3.21,
       "art": {"kind": "troll", "color": "#6a8a6a", "scale": 1.3},
-      "stats": {"health": 4660, "mana": 300, "pAtk": 625, "mAtk": 280, "defense": 90, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 5130, "mana": 300, "pAtk": 625, "mAtk": 280, "defense": 90, "resist": 50, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["club", "rend", "regenerate"],
       "drops": [
         {"name": "Troll Blood", "kind": "material", "kg": 1, "value": 62},
@@ -652,9 +652,9 @@
       ]
     },
     "minotaur": {
-      "name": "Minotaur", "category": "tribe", "ai": "tribal", "level": 23, "size": "bull-headed, 2.5 m", "power": 0.97, "threat": {"subjugation": 0.62, "collect": 0.61, "explore": 0.54, "assault": 0.75, "defense": 1.95, "treasure": 0.36}, "worth": 3.43,
+      "name": "Minotaur", "category": "tribe", "ai": "tribal", "level": 21, "size": "bull-headed, 2.5 m", "power": 0.96, "threat": {"subjugation": 0.63, "collect": 0.59, "explore": 0.49, "assault": 0.85, "defense": 1.81, "treasure": 0.34}, "worth": 3.3,
       "art": {"kind": "minotaur", "color": "#7a4a2a", "scale": 1.25},
-      "stats": {"health": 6230, "mana": 270, "pAtk": 460, "defense": 120, "resist": 80, "movement": 18, "vision": 7, "pPenPct": 20},
+      "stats": {"health": 6050, "mana": 270, "pAtk": 460, "defense": 120, "resist": 80, "movement": 18, "vision": 7, "pPenPct": 20},
       "skills": ["greataxe", "ride_down", "cleave_great"],
       "drops": [
         {"name": "Minotaur Horn", "kind": "material", "count": 2, "kg": 2.5, "value": 38},
@@ -668,9 +668,9 @@
       ]
     },
     "hill_giant": {
-      "name": "Hill Giant", "category": "tribe", "ai": "tribal", "level": 39, "size": "5 m, 5 t", "power": 1.02, "threat": {"subjugation": 0.48, "collect": 0.57, "explore": 0.22, "assault": 0.96, "defense": 1.9, "treasure": 0.45, "bounty": 0.65}, "worth": 5.93,
+      "name": "Hill Giant", "category": "tribe", "ai": "tribal", "level": 37, "size": "5 m, 5 t", "power": 1.02, "threat": {"subjugation": 0.51, "collect": 0.44, "explore": 0.23, "assault": 0.96, "defense": 1.86, "treasure": 0.38, "bounty": 0.69}, "worth": 5.99,
       "art": {"kind": "giant", "color": "#a89a78", "scale": 1.35},
-      "stats": {"health": 6220, "mana": 350, "pAtk": 870, "defense": 150, "resist": 60, "movement": 18, "vision": 7, "pPenPct": 35},
+      "stats": {"health": 6440, "mana": 350, "pAtk": 870, "defense": 150, "resist": 60, "movement": 18, "vision": 7, "pPenPct": 35},
       "skills": ["great_club", "hurl_boulder", "stomp"],
       "drops": [
         {"name": "Giant's Tooth", "kind": "trophy", "kg": 0.8, "value": 205},
@@ -684,9 +684,9 @@
       ]
     },
     "zombie": {
-      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.94, "threat": {"subjugation": 0.67, "collect": 0.46, "explore": 0.89, "assault": 1.07, "defense": 2.46, "treasure": 0.46, "bounty": 0.65}, "worth": 0.29,
+      "name": "Zombie", "category": "undead", "ai": "evil", "level": 1, "size": "a risen corpse", "power": 0.97, "threat": {"subjugation": 0.53, "collect": 0.4, "explore": 0.79, "assault": 0.91, "defense": 2.04, "treasure": 0.43, "bounty": 0.83}, "worth": 0.28,
       "art": {"kind": "human", "models": ["z1"]},
-      "stats": {"health": 670, "mana": 80, "pAtk": 145, "defense": 5, "resist": 80, "movement": 12, "vision": 5},
+      "stats": {"health": 580, "mana": 80, "pAtk": 145, "defense": 5, "resist": 80, "movement": 12, "vision": 5},
       "skills": ["slam", "grab", "undead_fortitude"],
       "drops": [
         {"name": "Zombie Hand", "kind": "trophy", "kg": 0.4, "value": 13}
@@ -699,9 +699,9 @@
       "tags": ["evil"]
     },
     "skeleton": {
-      "name": "Skeleton", "category": "undead", "ai": "evil", "level": 1, "size": "bones in rusted gear", "power": 0.94, "threat": {"subjugation": 0.7, "collect": 0.61, "explore": 0.87, "assault": 1.12, "defense": 2, "treasure": 0.47, "bounty": 0.8}, "worth": 0.31,
+      "name": "Skeleton", "category": "undead", "ai": "evil", "level": 2, "size": "bones in rusted gear", "power": 0.95, "threat": {"subjugation": 0.56, "collect": 0.53, "explore": 0.8, "assault": 0.95, "defense": 1.68, "treasure": 0.43, "bounty": 0.79}, "worth": 0.29,
       "art": {"kind": "human", "models": ["s1", "s2"]},
-      "stats": {"health": 260, "mana": 80, "pAtk": 175, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
+      "stats": {"health": 230, "mana": 80, "pAtk": 175, "defense": 150, "resist": 100, "movement": 16, "vision": 6},
       "skills": ["bone_pile"],
       "loadouts": [
         {"name": "Skeleton Warrior", "weapon": "sword", "offhand": "shield", "weight": 3, "skills": []},
@@ -720,9 +720,9 @@
       "tags": ["evil"]
     },
     "ghoul": {
-      "name": "Ghoul", "category": "undead", "ai": "evil", "level": 3, "size": "a corpse-eater", "power": 1.02, "threat": {"subjugation": 0.59, "collect": 0.56, "explore": 0.95, "assault": 0.82, "defense": 2.2, "treasure": 0.4, "bounty": 0.7}, "worth": 0.44,
+      "name": "Ghoul", "category": "undead", "ai": "evil", "level": 4, "size": "a corpse-eater", "power": 1.01, "threat": {"subjugation": 0.49, "collect": 0.54, "explore": 0.88, "assault": 0.85, "defense": 1.88, "treasure": 0.38, "bounty": 0.73}, "worth": 0.41,
       "art": {"kind": "human", "models": ["h1"], "scale": 1.05},
-      "stats": {"health": 760, "mana": 120, "pAtk": 190, "defense": 20, "resist": 60, "movement": 20, "vision": 6},
+      "stats": {"health": 720, "mana": 120, "pAtk": 190, "defense": 20, "resist": 60, "movement": 20, "vision": 6},
       "skills": ["claw", "numbing_touch", "feast"],
       "drops": [
         {"name": "Ghoul Claws", "kind": "material", "kg": 0.2, "value": 9},
@@ -736,9 +736,9 @@
       "tags": ["evil"]
     },
     "wight": {
-      "name": "Wight", "category": "undead", "ai": "evil", "level": 15, "size": "a barrow lord in old mail", "power": 1.02, "threat": {"subjugation": 0.55, "collect": 0.44, "explore": 0.44, "assault": 1.4, "defense": 2.46, "treasure": 0.4, "bounty": 0.66}, "worth": 2.04,
+      "name": "Wight", "category": "undead", "ai": "evil", "level": 15, "size": "a barrow lord in old mail", "power": 1.04, "threat": {"subjugation": 0.55, "collect": 0.46, "explore": 0.53, "assault": 1.46, "defense": 1.96, "treasure": 0.57, "bounty": 0.7}, "worth": 1.97,
       "art": {"kind": "human", "models": ["w1"], "scale": 1.15},
-      "stats": {"health": 1060, "mana": 290, "pAtk": 760, "mAtk": 660, "defense": 220, "resist": 120, "movement": 16, "vision": 6},
+      "stats": {"health": 980, "mana": 290, "pAtk": 760, "mAtk": 660, "defense": 220, "resist": 120, "movement": 16, "vision": 6},
       "skills": ["grim_harvest", "life_drain", "war_cry"],
       "drops": [
         {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
@@ -753,9 +753,9 @@
       "tags": ["evil"]
     },
     "wraith": {
-      "name": "Wraith", "category": "undead", "ai": "evil", "level": 10, "size": "a spirit", "power": 1.47, "threat": {"subjugation": 0.59, "collect": 0.6, "explore": 0.75, "assault": 0.74, "defense": 2.06, "treasure": 0.47, "bounty": 0.74}, "worth": 1.24,
+      "name": "Wraith", "category": "undead", "ai": "evil", "level": 9, "size": "a spirit", "power": 1.46, "threat": {"subjugation": 0.57, "collect": 0.57, "explore": 0.68, "assault": 0.57, "defense": 1.66, "treasure": 0.45, "bounty": 0.75}, "worth": 1.2,
       "art": {"kind": "wraith", "color": "#6a7a9a"},
-      "stats": {"health": 2240, "mana": 260, "pAtk": 0, "mAtk": 220, "defense": 0, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 10},
+      "stats": {"health": 2180, "mana": 260, "pAtk": 0, "mAtk": 220, "defense": 0, "resist": 150, "movement": 20, "vision": 6, "mPenPct": 10},
       "skills": ["spectral_touch", "chill_touch", "incorporeal"],
       "drops": [
         {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
@@ -769,9 +769,9 @@
       "tags": ["evil"]
     },
     "banshee": {
-      "name": "Banshee", "category": "undead", "ai": "evil", "level": 19, "size": "a wailing spirit", "power": 1.45, "threat": {"subjugation": 0.54, "collect": 0.5, "explore": 0.47, "assault": 0.53, "defense": 1.72}, "worth": 2.63,
+      "name": "Banshee", "category": "undead", "ai": "evil", "level": 19, "size": "a wailing spirit", "power": 1.49, "threat": {"subjugation": 0.55, "collect": 0.44, "explore": 0.41, "assault": 0.64, "defense": 1.47}, "worth": 2.5,
       "art": {"kind": "banshee", "color": "#9aa6b8"},
-      "stats": {"health": 3710, "mana": 380, "pAtk": 0, "mAtk": 400, "defense": 20, "resist": 180, "movement": 20, "vision": 6, "mPenPct": 20},
+      "stats": {"health": 3250, "mana": 380, "pAtk": 0, "mAtk": 400, "defense": 20, "resist": 180, "movement": 20, "vision": 6, "mPenPct": 20},
       "skills": ["chill_touch", "wail", "keening", "incorporeal"],
       "drops": [
         {"name": "Lesser Soul Gem", "kind": "essence", "kg": 0.1, "value": 30},
@@ -787,9 +787,9 @@
       "tags": ["evil"]
     },
     "vampire_spawn": {
-      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 10, "size": "a turned servant", "power": 1.12, "threat": {"subjugation": 0.59, "collect": 0.52, "explore": 0.59, "assault": 0.71, "defense": 2.24, "treasure": 0.44, "bounty": 0.68}, "worth": 1.24,
+      "name": "Vampire Spawn", "category": "undead", "ai": "evil", "level": 9, "size": "a turned servant", "power": 1.1, "threat": {"subjugation": 0.6, "collect": 0.54, "explore": 0.59, "assault": 0.93, "defense": 1.83, "treasure": 0.47, "bounty": 0.82}, "worth": 1.2,
       "art": {"kind": "human", "models": ["v1"]},
-      "stats": {"health": 2370, "mana": 220, "pAtk": 235, "defense": 60, "resist": 90, "movement": 20, "vision": 7},
+      "stats": {"health": 2380, "mana": 220, "pAtk": 235, "defense": 60, "resist": 90, "movement": 20, "vision": 7},
       "skills": ["claw", "drain_bite", "spider_climb"],
       "drops": [
         {"name": "Vampire Spawn Fang", "kind": "trophy", "kg": 0.1, "value": 38},
@@ -803,9 +803,9 @@
       "tags": ["evil"]
     },
     "vampire": {
-      "name": "Vampire", "category": "undead", "ai": "evil", "level": 28, "size": "an old noble of the night", "power": 1.25, "threat": {"subjugation": 0.6, "collect": 0.76, "explore": 0.7, "assault": 1.11, "defense": 2.21, "treasure": 0.46}, "worth": 4.34,
+      "name": "Vampire", "category": "undead", "ai": "evil", "level": 25, "size": "an old noble of the night", "power": 1.34, "threat": {"subjugation": 0.68, "collect": 0.7, "explore": 0.7, "assault": 1.03, "defense": 1.77, "treasure": 0.55, "bounty": 0.74}, "worth": 4.23,
       "art": {"kind": "human", "models": ["v2"], "scale": 1.15},
-      "stats": {"health": 2610, "mana": 480, "pAtk": 710, "mAtk": 670, "defense": 200, "resist": 170, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
+      "stats": {"health": 2500, "mana": 480, "pAtk": 710, "mAtk": 670, "defense": 165, "resist": 170, "movement": 22, "vision": 8, "pPenPct": 25, "mPenPct": 25},
       "skills": ["drain_bite_great", "mist_form", "dominate", "bat_swarm"],
       "drops": [
         {"name": "Vampire Heart", "kind": "essence", "kg": 0.4, "value": 110},
@@ -823,9 +823,9 @@
       "tags": ["evil"]
     },
     "lich": {
-      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 0.79, "threat": {"subjugation": 0.63, "collect": 1.73, "explore": 0.4, "assault": 1.81, "defense": 1.98, "treasure": 0.86}, "worth": 9.99,
+      "name": "Lich", "category": "undead", "ai": "evil", "level": 40, "size": "an undying archmage", "power": 0.92, "threat": {"subjugation": 0.94, "collect": 1.4, "explore": 0.37, "assault": 2.06, "defense": 1.77, "treasure": 0.79, "bounty": 0.78}, "worth": 9.64,
       "art": {"kind": "lich", "color": "#4a2a5a", "scale": 1.1},
-      "stats": {"health": 6550, "mana": 700, "pAtk": 220, "mAtk": 2000, "defense": 300, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
+      "stats": {"health": 4610, "mana": 700, "pAtk": 220, "mAtk": 2000, "defense": 300, "resist": 200, "movement": 16, "vision": 8, "mPenPct": 45},
       "skills": ["necrotic_bolt", "death_wave", "raise_dead_3", "death_mark"],
       "drops": [
         {"name": "Phylactery Shard", "kind": "essence", "kg": 0.5, "value": 280},
@@ -842,9 +842,9 @@
       "tags": ["evil"]
     },
     "death_knight": {
-      "name": "Death Knight", "category": "undead", "ai": "evil", "level": 39, "size": "a fallen knight, risen", "tags": ["evil"], "power": 1.12, "threat": {"subjugation": 0.58, "collect": 0.51, "explore": 0.2, "assault": 0.78, "defense": 2.09, "treasure": 0.46, "bounty": 0.73}, "worth": 5.88,
+      "name": "Death Knight", "category": "undead", "ai": "evil", "level": 37, "size": "a fallen knight, risen", "tags": ["evil"], "power": 1.25, "threat": {"subjugation": 0.52, "collect": 0.44, "explore": 0.27, "assault": 0.95, "defense": 1.77, "treasure": 0.35, "bounty": 0.63}, "worth": 5.93,
       "art": {"kind": "human", "models": ["d1"], "scale": 1.2},
-      "stats": {"health": 2220, "mana": 520, "pAtk": 830, "mAtk": 485, "defense": 500, "resist": 160, "movement": 16, "vision": 6, "pPenPct": 35},
+      "stats": {"health": 1840, "mana": 520, "pAtk": 830, "mAtk": 485, "defense": 500, "resist": 160, "movement": 16, "vision": 6, "pPenPct": 35},
       "skills": ["grim_harvest", "reaping_arc", "death_mark", "ride_down"],
       "loadouts": [
         {"name": "Death Knight", "weapon": "greatsword", "armor": "plate", "weight": 2, "skills": []},
@@ -866,9 +866,9 @@
       ]
     },
     "imp": {
-      "name": "Imp", "category": "fiend", "ai": "evil", "level": 2, "size": "cat-sized", "power": 1, "threat": {"subjugation": 0.64, "collect": 0.66, "explore": 0.68, "assault": 1.29, "defense": 2.08, "treasure": 0.41, "bounty": 0.69}, "worth": 0.34,
+      "name": "Imp", "category": "fiend", "ai": "evil", "level": 2, "size": "cat-sized", "power": 1, "threat": {"subjugation": 0.62, "collect": 0.5, "explore": 0.73, "assault": 1.18, "defense": 1.62, "treasure": 0.38, "bounty": 0.71}, "worth": 0.32,
       "art": {"kind": "imp", "color": "#c04a3a", "scale": 0.85},
-      "stats": {"health": 610, "mana": 160, "pAtk": 85, "mAtk": 170, "defense": 15, "resist": 50, "movement": 20, "vision": 7},
+      "stats": {"health": 560, "mana": 160, "pAtk": 85, "mAtk": 170, "defense": 15, "resist": 50, "movement": 20, "vision": 7},
       "skills": ["firebolt", "poison_bite", "vanish"],
       "drops": [
         {"name": "Imp Stinger", "kind": "material", "kg": 0.1, "value": 9},
@@ -882,9 +882,9 @@
       "tags": ["evil"]
     },
     "hellhound": {
-      "name": "Hellhound", "category": "fiend", "ai": "evil", "level": 8, "size": "100 kg, smouldering", "power": 1.28, "threat": {"subjugation": 0.6, "collect": 0.49, "explore": 0.62, "assault": 0.89, "defense": 1.87, "treasure": 0.42, "bounty": 0.61}, "worth": 1.06,
+      "name": "Hellhound", "category": "fiend", "ai": "evil", "level": 8, "size": "100 kg, smouldering", "power": 1.37, "threat": {"subjugation": 0.53, "collect": 0.46, "explore": 0.55, "assault": 0.79, "defense": 1.45, "treasure": 0.32, "bounty": 0.68}, "worth": 1.03,
       "art": {"kind": "hellhound", "color": "#3a1a1a"},
-      "stats": {"health": 1230, "mana": 180, "pAtk": 260, "mAtk": 250, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
+      "stats": {"health": 1040, "mana": 180, "pAtk": 260, "mAtk": 250, "defense": 60, "resist": 60, "movement": 24, "vision": 7, "mPenPct": 10},
       "skills": ["burning_bite", "hellfire_breath", "howl"],
       "drops": [
         {"name": "Hellhound Hide", "kind": "material", "kg": 4.5, "value": 39},
@@ -898,9 +898,9 @@
       "tags": ["evil"]
     },
     "demon": {
-      "name": "Demon", "category": "fiend", "ai": "evil", "level": 32, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.03, "threat": {"subjugation": 0.62, "collect": 0.61, "explore": 0.49, "assault": 1.63, "defense": 2.12, "treasure": 0.53, "bounty": 0.71}, "worth": 4.96,
+      "name": "Demon", "category": "fiend", "ai": "evil", "level": 30, "size": "a lesser demon, 3 m", "tags": ["evil"], "power": 1.26, "threat": {"subjugation": 0.55, "collect": 0.61, "explore": 0.45, "assault": 1.21, "defense": 1.49, "treasure": 0.49, "bounty": 0.72}, "worth": 4.91,
       "art": {"kind": "demon", "color": "#a83a32", "scale": 1.2},
-      "stats": {"health": 3890, "mana": 450, "pAtk": 950, "mAtk": 810, "defense": 180, "resist": 110, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
+      "stats": {"health": 2600, "mana": 450, "pAtk": 950, "mAtk": 810, "defense": 180, "resist": 110, "movement": 20, "vision": 7, "pPenPct": 25, "mPenPct": 25},
       "skills": ["demon_claw", "hellfire", "infernal_leap"],
       "drops": [
         {"name": "Demon Heart", "kind": "essence", "kg": 0.8, "value": 125},
@@ -915,9 +915,9 @@
       ]
     },
     "pit_fiend": {
-      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 0.98, "threat": {"subjugation": 0.62, "collect": 0.83, "explore": 0.38, "assault": 0.7, "defense": 2.3, "treasure": 0.35}, "worth": 16.38,
+      "name": "Pit Fiend", "category": "fiend", "ai": "evil", "level": 40, "size": "a greater demon, 4 m", "power": 1, "threat": {"subjugation": 0.76, "collect": 0.78, "explore": 0.35, "assault": 0.75, "defense": 2.04, "treasure": 0.38, "bounty": 0.69}, "worth": 16.44,
       "art": {"kind": "demon", "color": "#5a2a3a", "scale": 1.4},
-      "stats": {"health": 7240, "mana": 570, "pAtk": 2235, "mAtk": 2235, "defense": 400, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
+      "stats": {"health": 7110, "mana": 570, "pAtk": 2235, "mAtk": 2235, "defense": 400, "resist": 200, "movement": 20, "vision": 8, "pPenPct": 45, "mPenPct": 45},
       "skills": ["demon_claw", "hellfire", "infernal_leap", "aura_of_dread"],
       "drops": [
         {"name": "Infernal Heart", "kind": "essence", "kg": 1.5, "value": 260},
@@ -935,9 +935,9 @@
       "tags": ["evil"]
     },
     "gargoyle": {
-      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.02, "threat": {"subjugation": 0.57, "collect": 0.47, "explore": 0.59, "assault": 0.9, "defense": 2.24, "treasure": 0.37, "bounty": 0.63}, "worth": 1.02,
+      "name": "Gargoyle", "category": "construct", "ai": "evil", "level": 8, "size": "living stone, 300 kg", "power": 1.01, "threat": {"subjugation": 0.6, "collect": 0.38, "explore": 0.66, "assault": 0.88, "defense": 2.0, "treasure": 0.34, "bounty": 0.79}, "worth": 0.99,
       "art": {"kind": "gargoyle", "color": "#7a7a7a"},
-      "stats": {"health": 510, "mana": 150, "pAtk": 330, "defense": 360, "resist": 120, "movement": 20, "vision": 7},
+      "stats": {"health": 500, "mana": 150, "pAtk": 330, "defense": 360, "resist": 120, "movement": 20, "vision": 7},
       "skills": ["demon_claw", "dive", "statue"],
       "drops": [
         {"name": "Gargoyle Heartstone", "kind": "essence", "kg": 0.5, "value": 33},
@@ -950,9 +950,9 @@
       ]
     },
     "stone_golem": {
-      "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 26, "size": "3 m of carved stone, 4 t", "power": 0.63, "threat": {"subjugation": 0.74, "collect": 0.79, "explore": 0.54, "assault": 1.31, "defense": 2.84, "treasure": 0.41, "bounty": 0.91}, "worth": 4,
+      "name": "Stone Golem", "category": "construct", "ai": "evil", "level": 24, "size": "3 m of carved stone, 4 t", "power": 0.68, "threat": {"subjugation": 0.73, "collect": 0.59, "explore": 0.51, "assault": 1.46, "defense": 2.71, "treasure": 0.44, "bounty": 0.76}, "worth": 3.83,
       "art": {"kind": "golem", "color": "#8a8a8a", "scale": 1.3},
-      "stats": {"health": 1620, "mana": 230, "pAtk": 1625, "defense": 600, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
+      "stats": {"health": 1400, "mana": 230, "pAtk": 1625, "defense": 555, "resist": 200, "movement": 12, "vision": 5, "pPenPct": 30},
       "skills": ["slam", "ground_pound", "unstoppable"],
       "drops": [
         {"name": "Golem Core", "kind": "essence", "kg": 5, "value": 160},
@@ -965,10 +965,10 @@
       ]
     },
     "thug": {
-      "name": "Thug", "category": "human", "ai": "human", "level": 1, "size": "a street tough", "power": 1.06, "threat": {"subjugation": 0.62, "collect": 0.44, "explore": 0.84, "assault": 0.8, "defense": 1.83, "treasure": 0.41, "bounty": 0.66},
+      "name": "Thug", "category": "human", "ai": "human", "level": 1, "size": "a street tough", "power": 1, "threat": {"subjugation": 0.56, "collect": 0.42, "explore": 0.84, "assault": 0.88, "defense": 1.6, "treasure": 0.39, "bounty": 0.67},
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
-      "stats": {"health": 660, "mana": 130, "pAtk": 105, "mAtk": 75, "defense": 10, "resist": 20, "movement": 16, "vision": 6, "pPen": 5},
+      "stats": {"health": 590, "mana": 130, "pAtk": 105, "mAtk": 75, "defense": 10, "resist": 20, "movement": 16, "vision": 6, "pPen": 5},
       "skills": ["throw_knife"],
       "loadouts": [
         {"name": "Thug", "weapon": "dagger", "skills": []}
@@ -980,10 +980,10 @@
       ]
     },
     "cultist": {
-      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 0.99, "threat": {"subjugation": 0.69, "collect": 0.49, "explore": 0.95, "assault": 0.97, "defense": 2, "treasure": 0.44, "bounty": 0.68},
+      "name": "Cultist", "category": "human", "ai": "human", "level": 2, "size": "a fanatic in robes", "power": 1.03, "threat": {"subjugation": 0.6, "collect": 0.44, "explore": 0.91, "assault": 0.91, "defense": 1.67, "treasure": 0.45, "bounty": 0.79},
       "art": {"kind": "human", "models": ["b2", "b3"]},
       "adventurer": {"build": "warrior", "weapon": "dagger", "armor": null, "quality": "crude"},
-      "stats": {"health": 790, "mana": 160, "pAtk": 140, "mAtk": 110, "defense": 10, "resist": 40, "movement": 16, "vision": 6, "pPen": 5},
+      "stats": {"health": 610, "mana": 160, "pAtk": 140, "mAtk": 110, "defense": 10, "resist": 40, "movement": 16, "vision": 6, "pPen": 5},
       "skills": ["hex", "fanatic"],
       "loadouts": [
         {"name": "Cultist", "weapon": "dagger", "skills": []}
@@ -999,10 +999,10 @@
       ]
     },
     "bandit": {
-      "name": "Bandit", "category": "human", "ai": "human", "level": 3, "size": "a highway robber", "power": 1.02, "threat": {"subjugation": 0.64, "collect": 0.51, "explore": 0.73, "assault": 0.83, "defense": 2.49, "treasure": 0.44, "bounty": 0.66},
+      "name": "Bandit", "category": "human", "ai": "human", "level": 3, "size": "a highway robber", "power": 1.04, "threat": {"subjugation": 0.51, "collect": 0.4, "explore": 0.73, "assault": 0.79, "defense": 1.67, "treasure": 0.41, "bounty": 0.77},
       "art": {"kind": "human", "models": ["b1", "b2", "b3", "b4"]},
       "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "leather", "quality": "crude"},
-      "stats": {"health": 740, "mana": 140, "pAtk": 135, "mAtk": 100, "defense": 60, "resist": 25, "movement": 16, "vision": 6},
+      "stats": {"health": 620, "mana": 140, "pAtk": 135, "mAtk": 100, "defense": 60, "resist": 25, "movement": 16, "vision": 6},
       "skills": ["throw_knife"],
       "loadouts": [
         {"name": "Bandit Thug", "weapon": "sword", "offhand": "shield", "armor": "leather", "weight": 2, "skills": ["shove"]},
@@ -1019,10 +1019,10 @@
       ]
     },
     "poacher": {
-      "name": "Poacher", "category": "human", "ai": "human", "level": 4, "size": "a woodsman with a bow", "power": 0.88, "threat": {"subjugation": 0.65, "collect": 0.64, "explore": 0.77, "assault": 1.06, "defense": 2.03, "bounty": 0.7},
+      "name": "Poacher", "category": "human", "ai": "human", "level": 4, "size": "a woodsman with a bow", "power": 0.85, "threat": {"subjugation": 0.64, "collect": 0.54, "explore": 0.76, "assault": 1.07, "defense": 1.88, "bounty": 0.75, "treasure": 0.43},
       "art": {"kind": "human", "models": ["b3"]},
       "adventurer": {"build": "archer", "weapon": "bow", "armor": "leather", "quality": "crude"},
-      "stats": {"health": 930, "mana": 150, "pAtk": 215, "mAtk": 155, "defense": 40, "resist": 25, "movement": 13, "vision": 6},
+      "stats": {"health": 900, "mana": 150, "pAtk": 215, "mAtk": 155, "defense": 40, "resist": 25, "movement": 13, "vision": 6},
       "skills": ["hamstring_shot", "snare"],
       "loadouts": [
         {"name": "Poacher", "weapon": "bow", "armor": "leather", "skills": []}
@@ -1038,10 +1038,10 @@
       ]
     },
     "corsair": {
-      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 1.05, "threat": {"subjugation": 0.57, "collect": 0.52, "explore": 0.62, "assault": 0.81, "defense": 2.62, "treasure": 0.38, "bounty": 0.71},
+      "name": "Corsair", "category": "human", "ai": "human", "level": 5, "size": "a sea raider", "power": 1.07, "threat": {"subjugation": 0.58, "collect": 0.43, "explore": 0.62, "assault": 0.88, "defense": 1.93, "treasure": 0.43, "bounty": 0.85},
       "art": {"kind": "human", "models": ["b4"]},
       "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "quality": "common"},
-      "stats": {"health": 1010, "mana": 160, "pAtk": 155, "mAtk": 115, "defense": 70, "resist": 30, "movement": 16, "vision": 6, "pPen": 10},
+      "stats": {"health": 910, "mana": 160, "pAtk": 155, "mAtk": 115, "defense": 70, "resist": 30, "movement": 16, "vision": 6, "pPen": 10},
       "skills": ["dirty_fighting"],
       "loadouts": [
         {"name": "Corsair", "weapon": "sword", "offhand": "hand_bow", "armor": "leather", "skills": ["hand_bow_shot", "outlaw_reload"]}
@@ -1054,10 +1054,10 @@
       ]
     },
     "outcast_witch": {
-      "name": "Outcast Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman driven out", "power": 1.41, "threat": {"subjugation": 0.58, "collect": 0.56, "explore": 0.86, "assault": 0.77, "defense": 2.11, "treasure": 0.36, "bounty": 0.67},
+      "name": "Outcast Witch", "category": "human", "ai": "human", "level": 6, "size": "a village wise-woman driven out", "power": 1.35, "threat": {"subjugation": 0.53, "collect": 0.47, "explore": 0.71, "assault": 0.75, "defense": 1.85, "treasure": 0.37, "bounty": 0.71},
       "art": {"kind": "human", "models": ["f1", "f2", "f3"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "common"},
-      "stats": {"health": 820, "mana": 270, "pAtk": 136, "mAtk": 228, "defense": 15, "resist": 80, "movement": 16, "vision": 6},
+      "stats": {"health": 860, "mana": 270, "pAtk": 136, "mAtk": 228, "defense": 15, "resist": 80, "movement": 16, "vision": 6},
       "skills": ["witchfire", "hex", "jinx", "hedge_ward"],
       "loadouts": [
         {"name": "Outcast Witch", "weapon": "staff", "skills": []}
@@ -1074,10 +1074,10 @@
       ]
     },
     "renegade": {
-      "name": "Renegade", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier turned outlaw", "power": 0.91, "threat": {"subjugation": 0.62, "collect": 0.59, "explore": 0.52, "assault": 0.84, "defense": 1.94, "treasure": 0.42, "bounty": 0.73},
+      "name": "Renegade", "category": "human", "ai": "human", "level": 8, "size": "a trained soldier turned outlaw", "power": 0.98, "threat": {"subjugation": 0.48, "collect": 0.38, "explore": 0.5, "assault": 0.73, "defense": 1.38, "treasure": 0.33, "bounty": 0.66},
       "art": {"kind": "human", "models": ["m1", "m2", "m3", "m4"]},
       "adventurer": {"build": "warrior", "weapon": "spear", "armor": "mail", "quality": "common"},
-      "stats": {"health": 1130, "mana": 180, "pAtk": 375, "mAtk": 270, "defense": 120, "resist": 40, "movement": 16, "vision": 6},
+      "stats": {"health": 990, "mana": 180, "pAtk": 375, "mAtk": 270, "defense": 120, "resist": 40, "movement": 16, "vision": 6},
       "skills": [],
       "loadouts": [
         {"name": "Renegade Shieldman", "weapon": "sword", "offhand": "shield", "armor": "mail", "weight": 3, "skills": ["shield_wall"]},
@@ -1093,10 +1093,10 @@
       ]
     },
     "bandit_chief": {
-      "name": "Bandit Chief", "category": "human", "ai": "human", "level": 10, "size": "a veteran outlaw", "power": 0.91, "threat": {"explore": 0.6, "collect": 0.57, "subjugation": 0.56, "assault": 0.66, "defense": 2.51, "bounty": 0.63},
+      "name": "Bandit Chief", "category": "human", "ai": "human", "level": 10, "size": "a veteran outlaw", "power": 0.84, "threat": {"explore": 0.65, "collect": 0.39, "subjugation": 0.54, "assault": 0.91, "defense": 1.76, "bounty": 0.69},
       "art": {"kind": "human", "models": ["b1"]},
       "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "common"},
-      "stats": {"health": 1920, "mana": 200, "pAtk": 260, "mAtk": 200, "defense": 170, "resist": 70, "movement": 16, "vision": 6},
+      "stats": {"health": 2000, "mana": 200, "pAtk": 260, "mAtk": 200, "defense": 205, "resist": 70, "movement": 16, "vision": 6},
       "skills": ["dirty_fighting", "war_cry"],
       "loadouts": [
         {"name": "Bandit Chief", "weapon": "sword", "offhand": "shield", "armor": "mail", "skills": []}
@@ -1112,10 +1112,10 @@
       ]
     },
     "renegade_captain": {
-      "name": "Renegade Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer turned outlaw", "power": 1.01, "threat": {"explore": 0.39, "collect": 0.57, "subjugation": 0.57, "assault": 0.49, "defense": 1.19, "bounty": 0.73, "treasure": 0.3},
+      "name": "Renegade Captain", "category": "human", "ai": "human", "level": 12, "size": "a seasoned officer turned outlaw", "power": 1.01, "threat": {"explore": 0.65, "collect": 0.47, "subjugation": 0.53, "assault": 0.82, "defense": 1.65, "bounty": 0.72, "treasure": 0.34},
       "art": {"kind": "human", "models": ["m2"]},
       "adventurer": {"build": "warrior", "weapon": "sword", "offhand": "shield", "armor": "mail", "quality": "fine"},
-      "stats": {"health": 1550, "mana": 220, "pAtk": 255, "mAtk": 180, "defense": 270, "resist": 90, "movement": 16, "vision": 6},
+      "stats": {"health": 1540, "mana": 220, "pAtk": 255, "mAtk": 180, "defense": 270, "resist": 90, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "sunder", "war_cry"],
       "loadouts": [
         {"name": "Renegade Captain", "weapon": "sword", "offhand": "shield", "armor": "mail", "skills": []}
@@ -1129,10 +1129,10 @@
       ]
     },
     "assassin": {
-      "name": "Assassin", "category": "human", "ai": "human", "level": 12, "size": "a killer for hire", "power": 1.08, "threat": {"collect": 0.5, "explore": 0.72, "assault": 0.73, "defense": 1.72, "subjugation": 0.55, "treasure": 0.38},
+      "name": "Assassin", "category": "human", "ai": "human", "level": 12, "size": "a killer for hire", "power": 1.03, "threat": {"collect": 0.43, "explore": 0.75, "assault": 0.74, "defense": 2.19, "subjugation": 0.59, "treasure": 0.36},
       "art": {"kind": "human", "models": ["f2", "m3"]},
       "adventurer": {"build": "archer", "weapon": "dagger", "offhand": "dagger", "armor": "leather", "quality": "fine"},
-      "stats": {"health": 1560, "mana": 220, "pAtk": 420, "mAtk": 155, "defense": 80, "resist": 70, "movement": 16, "vision": 6, "pPen": 20},
+      "stats": {"health": 1600, "mana": 220, "pAtk": 420, "mAtk": 155, "defense": 90, "resist": 70, "movement": 16, "vision": 6, "pPen": 20},
       "skills": ["poisoned_blade", "kill_vanish"],
       "loadouts": [
         {"name": "Assassin", "weapon": "dagger", "offhand": "dagger", "armor": "leather", "skills": []}
@@ -1148,10 +1148,10 @@
       ]
     },
     "necromancer": {
-      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 2.96, "threat": {"explore": 0.67, "subjugation": 0.56, "collect": 0.49, "assault": 1.18, "defense": 1.63},
+      "name": "Necromancer", "category": "human", "ai": "human", "level": 14, "size": "a dabbler in death", "power": 2.85, "threat": {"explore": 0.61, "subjugation": 0.48, "collect": 0.38, "assault": 0.84, "defense": 1.25, "bounty": 0.72},
       "art": {"kind": "human", "models": ["m4", "f4"]},
       "adventurer": {"build": "caster", "weapon": "staff", "armor": null, "quality": "fine"},
-      "stats": {"health": 700, "mana": 370, "pAtk": 165, "mAtk": 280, "defense": 25, "resist": 130, "movement": 16, "vision": 6},
+      "stats": {"health": 750, "mana": 370, "pAtk": 165, "mAtk": 280, "defense": 25, "resist": 130, "movement": 16, "vision": 6},
       "skills": ["bone_bolt", "raise_dead", "death_mark", "soul_drain"],
       "loadouts": [
         {"name": "Necromancer", "weapon": "staff", "skills": []}
@@ -1168,10 +1168,10 @@
       ]
     },
     "black_knight": {
-      "name": "Black Knight", "category": "human", "ai": "human", "level": 16, "size": "a disgraced knight in black plate", "power": 1.05, "threat": {"collect": 0.66, "explore": 0.59, "assault": 0.93, "defense": 1.67, "treasure": 0.39, "bounty": 0.68, "subjugation": 0.67},
+      "name": "Black Knight", "category": "human", "ai": "human", "level": 16, "size": "a disgraced knight in black plate", "power": 0.99, "threat": {"collect": 0.73, "explore": 0.53, "assault": 0.7, "defense": 2.03, "treasure": 0.35, "bounty": 0.84, "subjugation": 0.62},
       "art": {"kind": "human", "models": ["m1", "m3"]},
       "adventurer": {"build": "guardian", "weapon": "sword", "offhand": "shield", "armor": "plate", "quality": "fine"},
-      "stats": {"health": 1350, "mana": 250, "pAtk": 380, "mAtk": 285, "defense": 420, "resist": 120, "movement": 16, "vision": 6},
+      "stats": {"health": 1530, "mana": 250, "pAtk": 380, "mAtk": 285, "defense": 420, "resist": 120, "movement": 16, "vision": 6},
       "skills": ["shield_wall", "ride_down", "challenge"],
       "loadouts": [
         {"name": "Black Knight", "weapon": "sword", "offhand": "shield", "armor": "plate", "skills": []}
@@ -1185,10 +1185,10 @@
       ]
     },
     "warlord": {
-      "name": "Warlord", "category": "human", "ai": "human", "level": 20, "size": "an outlaw lord, one of the realm's finest blades", "power": 0.9, "threat": {"collect": 0.59, "explore": 0.54, "assault": 0.74, "defense": 1.91, "treasure": 0.43, "bounty": 0.76, "subjugation": 0.68},
+      "name": "Warlord", "category": "human", "ai": "human", "level": 20, "size": "an outlaw lord, one of the realm's finest blades", "power": 0.77, "threat": {"collect": 0.53, "explore": 0.46, "assault": 1.33, "defense": 2.19, "treasure": 0.38, "bounty": 0.77, "subjugation": 0.75},
       "art": {"kind": "human", "models": ["m2", "f1"]},
       "adventurer": {"build": "bruiser", "weapon": "greatsword", "armor": "plate", "quality": "fine"},
-      "stats": {"health": 1910, "mana": 280, "pAtk": 685, "mAtk": 295, "defense": 380, "resist": 140, "movement": 16, "vision": 6},
+      "stats": {"health": 2810, "mana": 280, "pAtk": 685, "mAtk": 295, "defense": 380, "resist": 140, "movement": 16, "vision": 6},
       "skills": ["reaping_arc", "grim_harvest", "war_cry"],
       "loadouts": [
         {"name": "Warlord", "weapon": "greatsword", "armor": "plate", "skills": []}

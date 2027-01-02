@@ -45,6 +45,8 @@ const OUT = 'tools/balance/out/typefit.json';
 const { a, b } = GUILD.strength.winCurve;
 const k = GUILD.strength.numbersExponent;
 const FOLDS = 3;
+/** How far apart (standard deviation) two battles of the same quest score, by luck alone: for quests fought only once, which can't show it themselves. */
+const LUCK = 0.22;
 const RIDGES = [40, 20, 10, 5, 2, 1];
 /** (MIN_BATTLES=8 for refitting part of the numbers, with KEEP_SHORT, after enemies' skills changed.) */
 const MIN_BATTLES = Number(process.env.MIN_BATTLES ?? 16);
@@ -173,9 +175,9 @@ test.skipIf(process.env.PART !== 'fit')('fit', () => {
     for (let f = 0; f < FOLDS; f++) {
       const d = ridge === undefined ? {} : own(rows.filter((_, i) => i % FOLDS !== f), avg, ridge);
       rows.forEach((r, i) => {
-        if (i % FOLDS !== f || r.scores.length < 2) return;
+        if (i % FOLDS !== f) return;
         const m = mean(r.scores);
-        const noise = sum(r.scores.map((v) => (v - m) ** 2)) / (r.scores.length - 1) / r.scores.length;
+        const noise = r.scores.length < 2 ? LUCK ** 2 : sum(r.scores.map((v) => (v - m) ** 2)) / (r.scores.length - 1) / r.scores.length;
         out.push({ w: r.weight * r.scores.length, n: r.scores.length, sq: (m - expected(r, avg, d)) ** 2 - noise });
       });
     }
