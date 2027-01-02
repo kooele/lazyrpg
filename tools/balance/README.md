@@ -245,7 +245,8 @@ A full pass after longer quests (32×32 maps, Dash, waves), Map Area and enemies
 - **Group battles:** 7,638 in three rounds (power moved 3.2%, 2.3% and, in half steps, 1.9%), on maps the size of a fight on the road (16×16).
 - **Health** is 6% lower on average and moved by 12%. Down the most: Basilisk (3,040 to 2,010), Demon (3,890 to 2,600), Lich (6,550 to 4,610) and
   wolves, which fight better in numbers than their stats say. Up: Warlord (1,910 to 2,810), Orc Warchief (2,100 to 2,680) and Manticore
-  (5,880 to 7,220). Attacks are as they were. Five are off their designed Armor (`docs/plans/enemy-armor.md`, For a Look).
+  (5,880 to 7,220). Attacks are as they were. Five reached their Health limits and their Armor moved instead; the owner
+  kept it, so it's their design now (`docs/plans/enemy-armor.md`, For a Look).
 - **The Ancient Dragon** was set by hand: the fit took it to 22,860 Health, where a level-25 party scores 18% in a Subjugation. At 14,520, what it had, 37%;
   it has 13,690 (`power` 1.11).
 - **Quest types:** 9,353 battles as each type and 4,860 posted quests, every enemy with 8 or more in each type it's posted in. By hand on top: Defense ×1.03.

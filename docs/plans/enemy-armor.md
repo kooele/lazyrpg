@@ -17,23 +17,20 @@ Health, so they can be changed by hand in `tools/balance/design.json` and the ne
 
 ## For a Look
 
-These needed Health that didn't suit them at the Armor they were designed with, so the pass gave them reasonable Health and moved
-their Armor instead. To settle one by hand, change its `armor`, or its `health` range if the number is fine after all, in
+Enemies that need Health that doesn't suit them at the Armor they're designed with are listed here: a pass gives them reasonable Health
+and moves their Armor instead. To settle one by hand, change its `armor`, or its `health` range if the number is fine after all, in
 `tools/balance/design.json`, and run `TYPES=hydra KEEP_POWER=1 PART=apply` with its id (see `tools/balance/README.md`): the other one follows.
 
 <!-- look -->
-| Enemy | Designed Armor | Health That Needed | Reasonable Health | Armor Now | Health Now |
-|---|---|---|---|---|---|
-| Hydra | 140 | about 12,830 | 4,500 to 11,000 | **180** | **11,000** |
-| Vampire | 200 | about 2,210 | 2,500 to 5,500 | **165** | **2,500** |
-| Stone Golem | 600 | about 1,310 | 1,400 to 5,000 | **555** | **1,400** |
-| Bandit Chief | 170 | about 2,260 | 800 to 2,000 | **205** | **2,000** |
-| Assassin | 80 | about 1,690 | 700 to 1,600 | **90** | **1,600** |
+None.
 <!-- /look -->
 
 The first pass listed four. They were settled along with their skills (`docs/plans/enemy-skills.md`): the **Assassin** hits harder (270 to 420
 P.Atk) and the **Orc Warchief** (530 to 420) and **Cave Bear** (470 to 400) less hard, and the **Spider Broodmother** poisons less, which left
-room for more Health of her own. All four have the Armor they were designed with.
+room for more Health of her own. All four had the Armor they were designed with.
+
+The full pass for 0.5 listed five, and the owner kept the Armor it gave them, which is their design now: **Hydra** 140 to 180, **Vampire** 200 to 165,
+**Stone Golem** 600 to 555, **Bandit Chief** 170 to 205 and **Assassin** 80 to 90.
 
 Some attacks are set by hand as well, where a pass would push them somewhere silly:
 
@@ -78,7 +75,7 @@ Attack is the higher of P.Atk and M.Atk.
 | Young Dragon | 40 | 2 | 300 | 120 | 11900 | 940 | Dragon scales, still growing |
 | Adult Dragon | 40 | 1 | 440 | 160 | 15350 | 1200 | Dragon scales, centuries thick |
 | Ancient Dragon | 40 | 1 | 560 | 200 | 13690 | 1400 | The hardest scales there are |
-| Hydra | 32 | 1 | 180 (designed 140) | 80 | 11000 | 530 | Scaled body, bare necks |
+| Hydra | 32 | 1 | 180 | 80 | 11000 | 530 | Scaled body, bare necks |
 | Werewolf | 9 | 3 | 60 | 60 | 2050 | 200 | Fur and muscle; it heals instead |
 | Worg | 8 | 8 | 40 | 25 | 1760 | 290 | Thick pelt |
 
@@ -111,7 +108,7 @@ Attack is the higher of P.Atk and M.Atk.
 | Wraith | 9 | 4 | 0 | 150 | 2180 | 220 | No body to armor |
 | Banshee | 19 | 1 | 20 | 180 | 3250 | 400 | No body to armor |
 | Vampire Spawn | 9 | 6 | 60 | 90 | 2380 | 235 | Pale skin, unnaturally tough |
-| Vampire | 25 | 1 | 165 (designed 200) | 170 | 2500 | 710 | An elder of the night: steel barely marks it |
+| Vampire | 25 | 1 | 165 | 170 | 2500 | 710 | An elder of the night: steel barely marks it |
 | Lich | 40 | 1 | 300 | 200 | 4610 | 2000 | Bones and wards |
 | Death Knight | 37 | 4 | 500 | 160 | 1840 | 830 | Cursed black plate |
 
@@ -129,7 +126,7 @@ Attack is the higher of P.Atk and M.Atk.
 | Enemy | Level | Most in a Group | Armor | Resist | Health | Attack | Why |
 |---|---|---|---|---|---|---|---|
 | Gargoyle | 8 | 8 | 360 | 120 | 500 | 330 | Living stone |
-| Stone Golem | 24 | 3 | 555 (designed 600) | 200 | 1400 | 1625 | Carved stone: nothing but a hammer does much to it |
+| Stone Golem | 24 | 3 | 555 | 200 | 1400 | 1625 | Carved stone: nothing but a hammer does much to it |
 
 ### Humans
 
@@ -142,9 +139,9 @@ Attack is the higher of P.Atk and M.Atk.
 | Corsair | 5 | 16 | 70 | 30 | 910 | 155 | Leather, easy to swim in |
 | Outcast Witch | 6 | 5 | 15 | 80 | 860 | 228 | Rags; she knows curses from both ends |
 | Renegade | 8 | 14 | 120 | 40 | 990 | 375 | A soldier's mail |
-| Bandit Chief | 10 | 1 | 205 (designed 170) | 70 | 2000 | 260 | Good mail and a shield |
+| Bandit Chief | 10 | 1 | 205 | 70 | 2000 | 260 | Good mail and a shield |
 | Renegade Captain | 12 | 1 | 270 | 90 | 1540 | 255 | An officer's mail and shield |
-| Assassin | 12 | 4 | 90 (designed 80) | 70 | 1600 | 420 | Light leather, not to be caught |
+| Assassin | 12 | 4 | 90 | 70 | 1600 | 420 | Light leather, not to be caught |
 | Necromancer | 14 | 1 | 25 | 130 | 750 | 280 | Robes; death is their trade |
 | Black Knight | 16 | 4 | 420 | 120 | 1530 | 380 | Full black plate and a shield |
 | Warlord | 20 | 1 | 380 | 140 | 2810 | 685 | Masterwork plate |
