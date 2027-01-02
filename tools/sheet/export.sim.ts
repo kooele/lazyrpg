@@ -75,7 +75,8 @@ it('exports the sheet rows', () => {
       ms.push([e.name, e.level, category(e.id), ai, weapons, 'Weapon skills', e.weaponSkillUse === 'basic' ? "Uses only its weapon's basic attack (bows can also Switch Mode). See Skill Data for the weapon skills." : "Uses all of its weapon's skills. See Skill Data for the weapon skills.", '', '', '', '', '', '', '', '', '', '', '', '', vision, tags]);
       for (const l of e.loadouts) for (const id of l.skills) ms.push(row(`${l.name} (${held(l)})`, SKILLS[id]));
     }
-    for (const id of e.skills) ms.push(row(e.loadouts.length ? 'Any' : 'None', SKILLS[id]));
+    // (Its basic attack is free, whatever that skill costs others.)
+    e.skills.forEach((id, i) => ms.push(row(e.loadouts.length ? 'Any' : 'None', i || e.loadouts.length ? SKILLS[id] : { ...SKILLS[id], mana: 0 })));
     ms.push([]);
   }
   out['Monster Skills'] = ms;
